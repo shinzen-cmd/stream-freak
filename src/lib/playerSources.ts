@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { MediaType, PlayerServer } from "@/types/media";
 import { getAnimeEmbedMirrors } from "@/lib/getAnimeStream";
 
@@ -70,23 +71,44 @@ export function getPlayerServers(config: StreamSourceConfig): PlayerServer[] {
   console.log('targetId:', targetId, 'tmdbId:', tmdbId, 'id:', id);
 
   const vidRockQuery = `?theme=10b981${lang && lang !== "en" ? `&lang=${encodeURIComponent(lang)}` : ""}`;
+  const isNative = typeof window !== "undefined" && Capacitor.isNativePlatform();
 
   // ── MOVIE ──────────────────────────────────────────────────────────
   if (mediaType === "movie") {
-    return [
-      { id: "s1", name: "Server 1", url: `https://vidrock.net/movie/${targetId}${vidRockQuery}`, quality: "1080p", description: "VidRock Primary" },
-      { id: "s2", name: "Server 2", url: `https://vidlink.pro/movie/${targetId}`, quality: "1080p", description: isMultiLang ? `VidLink (${langUpper})` : "VidLink Backup" },
-      { id: "s3", name: "Server 3", url: `https://multiembed.mov/?video_id=${targetId}&tmdb=1${isMultiLang ? `&lang=${lang}` : ""}`, quality: "HD", description: "MultiEmbed Fallback" },
-    ];
+    const vidRock = { id: "s1", name: "VidRock", url: `https://vidrock.net/movie/${targetId}${vidRockQuery}`, quality: "1080p", description: "VidRock HD" };
+    const vidLink = { id: "s2", name: "VidLink", url: `https://vidlink.pro/movie/${targetId}`, quality: "1080p", description: isMultiLang ? `VidLink (${langUpper})` : "Popup-Free HD" };
+    const multiEmbed = { id: "s3", name: "MultiEmbed", url: `https://multiembed.mov/?video_id=${targetId}&tmdb=1${isMultiLang ? `&lang=${lang}` : ""}`, quality: "HD", description: "MultiEmbed Fallback" };
+    // On Web, prioritize sandbox-compatible VidLink first so users get zero ad popups;
+    // on Android APK, VidRock stays primary because MainActivity blocks popups natively.
+    return isNative
+      ? [
+          { ...vidRock, name: "Server 1" },
+          { ...vidLink, name: "Server 2" },
+          { ...multiEmbed, name: "Server 3" },
+        ]
+      : [
+          { ...vidLink, id: "s1", name: "Server 1" },
+          { ...vidRock, id: "s2", name: "Server 2" },
+          { ...multiEmbed, id: "s3", name: "Server 3" },
+        ];
   }
 
   // ── TV SHOWS ──────────────────────────────────────────────────────
   if (mediaType === "tv") {
-    return [
-      { id: "s1", name: "Server 1", url: `https://vidrock.net/tv/${targetId}/${season}/${episode}${vidRockQuery}`, quality: "1080p", description: "VidRock Primary" },
-      { id: "s2", name: "Server 2", url: `https://vidlink.pro/tv/${targetId}/${season}/${episode}`, quality: "1080p", description: isMultiLang ? `VidLink (${langUpper})` : "VidLink Backup" },
-      { id: "s3", name: "Server 3", url: `https://multiembed.mov/?video_id=${targetId}&tmdb=1&s=${season}&e=${episode}${isMultiLang ? `&lang=${lang}` : ""}`, quality: "HD", description: "MultiEmbed Fallback" },
-    ];
+    const vidRock = { id: "s1", name: "VidRock", url: `https://vidrock.net/tv/${targetId}/${season}/${episode}${vidRockQuery}`, quality: "1080p", description: "VidRock HD" };
+    const vidLink = { id: "s2", name: "VidLink", url: `https://vidlink.pro/tv/${targetId}/${season}/${episode}`, quality: "1080p", description: isMultiLang ? `VidLink (${langUpper})` : "Popup-Free HD" };
+    const multiEmbed = { id: "s3", name: "MultiEmbed", url: `https://multiembed.mov/?video_id=${targetId}&tmdb=1&s=${season}&e=${episode}${isMultiLang ? `&lang=${lang}` : ""}`, quality: "HD", description: "MultiEmbed Fallback" };
+    return isNative
+      ? [
+          { ...vidRock, name: "Server 1" },
+          { ...vidLink, name: "Server 2" },
+          { ...multiEmbed, name: "Server 3" },
+        ]
+      : [
+          { ...vidLink, id: "s1", name: "Server 1" },
+          { ...vidRock, id: "s2", name: "Server 2" },
+          { ...multiEmbed, id: "s3", name: "Server 3" },
+        ];
   }
 
   // ── ANIME ─────────────────────────────────────────────────────────

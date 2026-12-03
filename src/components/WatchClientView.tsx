@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { Capacitor } from "@capacitor/core";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -704,24 +705,23 @@ export default function WatchClientView({
             downloadStreamUrl.startsWith("https://zokoanime.video/download/") ||
             downloadStreamUrl.startsWith("https://vidvault.to/")
           ) {
-            import("@capacitor/core")
-              .then(async ({ Capacitor }) => {
-                if (Capacitor.isNativePlatform()) {
-                  const { Browser } = await import("@capacitor/browser");
-                  await Browser.open({ url: downloadStreamUrl });
-                  return;
-                }
-                const a = document.createElement("a");
-                a.href = downloadStreamUrl;
-                a.target = "_blank";
-                a.rel = "noopener noreferrer";
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-              })
-              .catch(() => {
-                window.location.href = downloadStreamUrl;
-              });
+            if (Capacitor.isNativePlatform()) {
+              import("@capacitor/browser")
+                .then(({ Browser }) => Browser.open({ url: downloadStreamUrl }))
+                .catch(() => {
+                  window.location.href = downloadStreamUrl;
+                });
+              return;
+            }
+            // Synchronous click on Web preserves user-gesture trust so browsers never block the download tab
+            const a = document.createElement("a");
+            a.href = downloadStreamUrl;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.dataset.sfAllow = "true";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
             return;
           }
           const filename = `${initialData.title.replace(/[^\w\s-]/g, "")}_${

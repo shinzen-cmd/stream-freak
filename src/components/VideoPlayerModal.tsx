@@ -691,30 +691,33 @@ export default function VideoPlayer({
     if (typeof window === "undefined") return;
     const originalOpen = window.open;
 
-    // Neutralize unauthorized popup tabs
+    const isAllowedUrl = (urlStr: string) =>
+      urlStr.startsWith("blob:") ||
+      urlStr.includes("/api/") ||
+      urlStr.includes("streamfreak") ||
+      urlStr.includes("vidvault.to") ||
+      urlStr.includes("zokoanime.video/download") ||
+      urlStr.includes("github.com/shinzen-cmd") ||
+      urlStr.includes("mail.google.com");
+
+    // Neutralize unauthorized popup tabs while allowing genuine downloads & app links
     window.open = function (url?: string | URL, target?: string, features?: string) {
       const urlStr = url ? String(url) : "";
-      if (
-        urlStr.startsWith("blob:") ||
-        urlStr.includes("/api/") ||
-        urlStr.includes("streamfreak") ||
-        urlStr.includes("aniflix")
-      ) {
+      if (isAllowedUrl(urlStr)) {
         return originalOpen.call(window, url, target, features);
       }
       // Silently discard third-party ad popups
       return null;
     };
 
-    // Block rogue programmatic clicks on injected ad links
+    // Block rogue programmatic clicks on injected ad links (never block trusted app/download links)
     const handleDocClick = (e: MouseEvent) => {
       const target = (e.target as HTMLElement)?.closest("a");
       if (target && target.href) {
+        if (target.dataset.sfAllow === "true") return;
         const href = target.href;
         const isInternal =
-          href.startsWith(window.location.origin) ||
-          href.startsWith("blob:") ||
-          href.includes("/api/");
+          href.startsWith(window.location.origin) || isAllowedUrl(href);
         if (!isInternal && target.target === "_blank") {
           e.preventDefault();
           e.stopPropagation();
