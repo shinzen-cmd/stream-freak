@@ -7,7 +7,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Film, Tv, Clapperboard, Compass, Bookmark, Search, PlaySquare, Flame, Users } from "lucide-react";
+import { Film, Tv, Clapperboard, Compass, Bookmark, Search, PlaySquare, Flame, Users, Drama } from "lucide-react";
 import { useWatchlist } from "@/context/WatchlistContext";
 
 export default function Navbar() {
@@ -32,6 +32,7 @@ export default function Navbar() {
     { name: "Bollywood", href: "/bollywood", icon: Flame },
     { name: "TV Shows", href: "/tv", icon: Tv },
     { name: "Anime", href: "/anime", icon: Clapperboard },
+    { name: "Dramas", href: "/dramas", icon: Drama },
     { name: "Explore", href: "/explore", icon: Compass },
     { name: "Party", href: "/party", icon: Users },
     { name: "Watchlist", href: "/watchlist", icon: Bookmark, badge: mounted ? watchlist.length : 0 },

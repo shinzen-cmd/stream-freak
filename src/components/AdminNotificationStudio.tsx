@@ -181,6 +181,32 @@ const PRESETS: Array<{ label: string; build: () => NotificationFormState }> = [
     }),
   },
   {
+    label: "Desi Drama Drop",
+    build: () => ({
+      ...EMPTY_FORM,
+      title: "New Pakistani & Indian Dramas Live 💫",
+      message: "Fresh drama episodes and fan-favourite serials are streaming now in HD. Jump into the Dramas hub!",
+      tone: "success",
+      badge: "DRAMAS",
+      cta_label: "Browse Dramas",
+      cta_url: "/dramas",
+      expires_at: hoursFromNowInput(72),
+    }),
+  },
+  {
+    label: "Watch Party Night",
+    build: () => ({
+      ...EMPTY_FORM,
+      title: "Movie Night With Friends 🍿",
+      message: "Launch a private screening room in 1 tap, share your code, and stream together with live chat & reactions.",
+      tone: "info",
+      badge: "WATCH PARTY",
+      cta_label: "Open Watch Party",
+      cta_url: "/party",
+      expires_at: hoursFromNowInput(48),
+    }),
+  },
+  {
     label: "Urgent Alert",
     build: () => ({
       ...EMPTY_FORM,

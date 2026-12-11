@@ -26,6 +26,8 @@ export interface MediaItem {
   totalEpisodes?: number;
   status?: string;
   bannerImage?: string | null;
+  originalLanguage?: string;
+  originCountry?: string[];
 }
 
 export interface CastMember {

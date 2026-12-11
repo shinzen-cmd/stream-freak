@@ -77,38 +77,38 @@ export function getPlayerServers(config: StreamSourceConfig): PlayerServer[] {
   if (mediaType === "movie") {
     const vidRock = { id: "s1", name: "VidRock", url: `https://vidrock.net/movie/${targetId}${vidRockQuery}`, quality: "1080p", description: "VidRock HD" };
     const vidLink = { id: "s2", name: "VidLink", url: `https://vidlink.pro/movie/${targetId}`, quality: "1080p", description: isMultiLang ? `VidLink (${langUpper})` : "Popup-Free HD" };
-    const multiEmbed = { id: "s3", name: "MultiEmbed", url: `https://multiembed.mov/?video_id=${targetId}&tmdb=1${isMultiLang ? `&lang=${lang}` : ""}`, quality: "HD", description: "MultiEmbed Fallback" };
+    const vidSrc = { id: "s3", name: "VidSrc", url: `https://vidsrc.cc/v2/embed/movie/${targetId}`, quality: "1080p", description: "VidSrc Mirror" };
+    const multiEmbed = { id: "s4", name: "MultiEmbed", url: `https://multiembed.mov/?video_id=${targetId}&tmdb=1${isMultiLang ? `&lang=${lang}` : ""}`, quality: "HD", description: "MultiEmbed Fallback" };
     // On Web, prioritize sandbox-compatible VidLink first so users get zero ad popups;
     // on Android APK, VidRock stays primary because MainActivity blocks popups natively.
     return isNative
       ? [
-          { ...vidRock, name: "Server 1" },
-          { ...vidLink, name: "Server 2" },
-          { ...multiEmbed, name: "Server 3" },
+          { ...vidRock, id: "s1", name: "Server 1" },
+          { ...vidLink, id: "s2", name: "Server 2" },
+          { ...vidSrc, id: "s3", name: "Server 3" },
+          { ...multiEmbed, id: "s4", name: "Server 4" },
         ]
       : [
           { ...vidLink, id: "s1", name: "Server 1" },
-          { ...vidRock, id: "s2", name: "Server 2" },
-          { ...multiEmbed, id: "s3", name: "Server 3" },
+          { ...vidSrc, id: "s2", name: "Server 2" },
+          { ...vidRock, id: "s3", name: "Server 3" },
+          { ...multiEmbed, id: "s4", name: "Server 4" },
         ];
   }
 
-  // ── TV SHOWS ──────────────────────────────────────────────────────
+  // ── TV SHOWS & DESI DRAMAS ────────────────────────────────────────
   if (mediaType === "tv") {
-    const vidRock = { id: "s1", name: "VidRock", url: `https://vidrock.net/tv/${targetId}/${season}/${episode}${vidRockQuery}`, quality: "1080p", description: "VidRock HD" };
-    const vidLink = { id: "s2", name: "VidLink", url: `https://vidlink.pro/tv/${targetId}/${season}/${episode}`, quality: "1080p", description: isMultiLang ? `VidLink (${langUpper})` : "Popup-Free HD" };
-    const multiEmbed = { id: "s3", name: "MultiEmbed", url: `https://multiembed.mov/?video_id=${targetId}&tmdb=1&s=${season}&e=${episode}${isMultiLang ? `&lang=${lang}` : ""}`, quality: "HD", description: "MultiEmbed Fallback" };
-    return isNative
-      ? [
-          { ...vidRock, name: "Server 1" },
-          { ...vidLink, name: "Server 2" },
-          { ...multiEmbed, name: "Server 3" },
-        ]
-      : [
-          { ...vidLink, id: "s1", name: "Server 1" },
-          { ...vidRock, id: "s2", name: "Server 2" },
-          { ...multiEmbed, id: "s3", name: "Server 3" },
-        ];
+    const vidLink = { id: "s1", name: "VidLink", url: `https://vidlink.pro/tv/${targetId}/${season}/${episode}`, quality: "1080p", description: isMultiLang ? `VidLink (${langUpper})` : "HD Primary (Best for Series & Dramas)" };
+    const vidSrc = { id: "s2", name: "VidSrc", url: `https://vidsrc.cc/v2/embed/tv/${targetId}/${season}/${episode}`, quality: "1080p", description: "VidSrc Mirror" };
+    const vidRock = { id: "s3", name: "VidRock", url: `https://vidrock.net/tv/${targetId}/${season}/${episode}${vidRockQuery}`, quality: "1080p", description: "VidRock HD" };
+    const multiEmbed = { id: "s4", name: "MultiEmbed", url: `https://multiembed.mov/?video_id=${targetId}&tmdb=1&s=${season}&e=${episode}${isMultiLang ? `&lang=${lang}` : ""}`, quality: "HD", description: "MultiEmbed Fallback" };
+    // VidLink reliably plays both Western TV and Indian/Pakistani drama serials cleanly with zero popups
+    return [
+      { ...vidLink, id: "s1", name: "Server 1" },
+      { ...vidSrc, id: "s2", name: "Server 2" },
+      { ...vidRock, id: "s3", name: "Server 3" },
+      { ...multiEmbed, id: "s4", name: "Server 4" },
+    ];
   }
 
   // ── ANIME ─────────────────────────────────────────────────────────

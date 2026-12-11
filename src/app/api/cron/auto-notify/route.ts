@@ -18,11 +18,15 @@ interface AutoNotifySettings {
 
 interface CandidateDrop {
   key: string;
-  category: "movie" | "tv" | "anime" | "bollywood";
+  category: "movie" | "tv" | "anime" | "bollywood" | "drama";
   title: string;
   message: string;
   imageUrl: string | null;
   url: string;
+}
+
+function pickHook(options: string[]): string {
+  return options[Math.floor(Math.random() * options.length)];
 }
 
 const DEFAULT_SETTINGS: AutoNotifySettings = {
@@ -96,8 +100,12 @@ async function fetchTrendingCandidates(): Promise<CandidateDrop[]> {
           results.push({
             key: `movie:${item.id}`,
             category: "movie",
-            title: `Trending Movie: ${item.title}`,
-            message: `${rating}${(item.overview || "Now streaming in HD on Stream Freak.").slice(0, 120)}`,
+            title: pickHook([
+              `Everyone's watching ${item.title} 🍿`,
+              `Tonight's #1 Pick: ${item.title}`,
+              `Now Trending: ${item.title} 🔥`,
+            ]),
+            message: `${rating}${(item.overview || "Now streaming in HD on Stream Freak.").slice(0, 115)}`,
             imageUrl: img,
             url: `/watch?id=${item.id}&type=movie`,
           });
@@ -135,8 +143,12 @@ async function fetchTrendingCandidates(): Promise<CandidateDrop[]> {
           results.push({
             key: `tv:${item.id}`,
             category: "tv",
-            title: `Hot Series: ${item.name}`,
-            message: `${rating}${(item.overview || "Binge episodes now in HD on Stream Freak.").slice(0, 120)}`,
+            title: pickHook([
+              `Binge Alert: ${item.name} 🔥`,
+              `Can't stop at one episode: ${item.name}`,
+              `Hot Series Right Now: ${item.name}`,
+            ]),
+            message: `${rating}${(item.overview || "Binge episodes now in HD on Stream Freak.").slice(0, 115)}`,
             imageUrl: img,
             url: `/watch?id=${item.id}&type=tv`,
           });
@@ -172,10 +184,55 @@ async function fetchTrendingCandidates(): Promise<CandidateDrop[]> {
           results.push({
             key: `bollywood:${item.id}`,
             category: "bollywood",
-            title: `Bollywood Pick: ${item.title}`,
-            message: (item.overview || "Stream now in HD on Stream Freak.").slice(0, 130),
+            title: pickHook([
+              `Bollywood Blockbuster: ${item.title} 🎬`,
+              `Desi Movie Night: ${item.title}`,
+              `Trending in Hindi: ${item.title} 🔥`,
+            ]),
+            message: (item.overview || "Stream now in HD on Stream Freak.").slice(0, 125),
             imageUrl: img,
             url: `/watch?id=${item.id}&type=movie`,
+          });
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+
+    // 3b. Popular Pakistani & Indian TV Dramas (TMDB)
+    try {
+      const res = await fetch(
+        `https://api.themoviedb.org/3/discover/tv?api_key=${TMDB_KEY}&with_origin_country=PK|IN&with_original_language=ur|hi&with_type=4&sort_by=popularity.desc&page=1`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const json = (await res.json()) as {
+          results?: Array<{
+            id: number;
+            name?: string;
+            overview?: string;
+            backdrop_path?: string;
+            poster_path?: string;
+          }>;
+        };
+        for (const item of (json.results ?? []).slice(0, 8)) {
+          if (!item.id || !item.name) continue;
+          const img = item.backdrop_path
+            ? `https://image.tmdb.org/t/p/w500${item.backdrop_path}`
+            : item.poster_path
+            ? `https://image.tmdb.org/t/p/w342${item.poster_path}`
+            : null;
+          results.push({
+            key: `drama:${item.id}`,
+            category: "drama",
+            title: pickHook([
+              `Drama Hit: ${item.name} 💫`,
+              `Watch Episodes: ${item.name}`,
+              `Desi Serial Pick: ${item.name}`,
+            ]),
+            message: (item.overview || "Catch all episodes now on Stream Freak Dramas.").slice(0, 125),
+            imageUrl: img,
+            url: `/watch?id=${item.id}&type=tv`,
           });
         }
       }
@@ -376,7 +433,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Rotate category based on how many drops were sent today
-  const rotation: Array<CandidateDrop["category"]> = ["movie", "tv", "anime", "bollywood"];
+  const rotation: Array<CandidateDrop["category"]> = ["movie", "tv", "anime", "drama", "bollywood"];
   const preferredCategory = rotation[sentToday % rotation.length];
   const preferredPool = pool.filter((c) => c.category === preferredCategory);
   const pickPool = preferredPool.length > 0 ? preferredPool : pool;

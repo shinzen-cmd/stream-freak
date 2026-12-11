@@ -84,6 +84,8 @@ interface RawTMDBItem {
   adult?: boolean;
   number_of_episodes?: number;
   status?: string;
+  original_language?: string;
+  origin_country?: string[];
 }
 
 export function normalizeTMDBItem(item: RawTMDBItem, forcedMediaType?: "movie" | "tv"): MediaItem {
@@ -109,6 +111,8 @@ export function normalizeTMDBItem(item: RawTMDBItem, forcedMediaType?: "movie" |
     adult: item.adult,
     totalEpisodes: item.number_of_episodes,
     status: item.status,
+    originalLanguage: item.original_language,
+    originCountry: item.origin_country,
   };
 }
 
@@ -234,6 +238,77 @@ export async function getTopRatedBollywoodMovies(page = 1): Promise<MediaItem[]>
     return [];
   }
 }
+
+/* ── Indian & Pakistani TV dramas / serials ─────────────────────────── */
+
+// Adult-only web series and non-drama talk shows are kept out of the family-facing drama rows.
+const DRAMA_EXCLUDE = /charmsukh|ullu|kavita bhabhi|palang tod|gandii baat|mastram|rabbit movies|rewind with/i;
+
+async function discoverDesiTV(
+  params: Record<string, string | number>,
+  page = 1
+): Promise<MediaItem[]> {
+  try {
+    const data = await fetchFromTMDB<{ results: RawTMDBItem[] }>("/discover/tv", {
+      with_type: 4,
+      include_adult: "false",
+      page,
+      ...params,
+    });
+    return (data.results || [])
+      .filter((item) => item.poster_path && !item.adult)
+      .filter((item) => !DRAMA_EXCLUDE.test(item.name || item.original_name || ""))
+      .map((item) => normalizeTMDBItem(item, "tv"));
+  } catch (error) {
+    console.error("Error fetching desi dramas:", error);
+    return [];
+  }
+}
+
+const IN_BASE = { with_origin_country: "IN", with_original_language: "hi" };
+const PK_BASE = { with_origin_country: "PK", with_original_language: "ur" };
+
+export const getIndianSerials = (page = 1) =>
+  discoverDesiTV({ ...IN_BASE, with_genres: "10766|18", sort_by: "popularity.desc" }, page);
+
+export const getRecentIndianSerials = (page = 1) =>
+  discoverDesiTV(
+    {
+      ...IN_BASE,
+      with_genres: "10766|18",
+      "first_air_date.gte": `${new Date().getFullYear() - 3}-01-01`,
+      sort_by: "popularity.desc",
+    },
+    page
+  );
+
+export const getIndianCrimeShows = (page = 1) =>
+  discoverDesiTV({ ...IN_BASE, with_genres: "80|9648", sort_by: "popularity.desc" }, page);
+
+export const getIndianFantasyShows = (page = 1) =>
+  discoverDesiTV({ ...IN_BASE, with_genres: "10765|10751", sort_by: "popularity.desc" }, page);
+
+export const getPakistaniDramas = (page = 1) =>
+  discoverDesiTV({ ...PK_BASE, sort_by: "popularity.desc" }, page);
+
+export const getTopRatedPakistaniDramas = (page = 1) =>
+  discoverDesiTV({ ...PK_BASE, sort_by: "vote_average.desc", "vote_count.gte": 5 }, page);
+
+export const getRecentPakistaniDramas = (page = 1) =>
+  discoverDesiTV(
+    {
+      ...PK_BASE,
+      "first_air_date.gte": `${new Date().getFullYear() - 2}-01-01`,
+      sort_by: "popularity.desc",
+    },
+    page
+  );
+
+export const getClassicPakistaniDramas = (page = 1) =>
+  discoverDesiTV(
+    { ...PK_BASE, "first_air_date.lte": "2016-12-31", sort_by: "popularity.desc" },
+    page
+  );
 
 export async function getMovieGenres(): Promise<GenreItem[]> {
   try {

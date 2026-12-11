@@ -136,6 +136,55 @@ export const POPULAR_TITLES_DICTIONARY = [
   "Pushpa 2: The Rule",
   "Singham",
   "Kalki 2898 AD",
+
+  // Indian serials & dramas
+  "Kyunki Saas Bhi Kabhi Bahu Thi",
+  "Kasautii Zindagii Kay",
+  "Anupamaa",
+  "Yeh Rishta Kya Kehlata Hai",
+  "Bade Achhe Lagte Hain",
+  "Ishqbaaaz",
+  "Naagin",
+  "Diya Aur Baati Hum",
+  "Balika Vadhu",
+  "Kumkum Bhagya",
+  "Kundali Bhagya",
+  "Imlie",
+  "Ghum Hai Kisikey Pyaar Meiin",
+  "Taarak Mehta Ka Ooltah Chashmah",
+  "C.I.D.",
+  "Saath Nibhaana Saathiya",
+  "Iss Pyaar Ko Kya Naam Doon",
+  "RadhaKrishn",
+  "Mahabharat",
+  "Ramayan",
+
+  // Pakistani dramas
+  "Tere Bin",
+  "Kabhi Main Kabhi Tum",
+  "Mere Humsafar",
+  "Humsafar",
+  "Zindagi Gulzar Hai",
+  "Ishq Murshid",
+  "Sinf-e-Aahan",
+  "Parizaad",
+  "Ehd-e-Wafa",
+  "Suno Chanda",
+  "Jaan Nisar",
+  "Fairy Tale",
+  "Mann Mayal",
+  "Hum Kahan Ke Sachay Thay",
+  "Meray Paas Tum Ho",
+  "Alif Allah Aur Insaan",
+  "Dastaan",
+  "Chupke Chupke",
+  "Qissa Meherbano Ka",
+  "Yunhi",
+  "Khaie",
+  "Kaisi Teri Khudgharzi",
+  "Sang-e-Mah",
+  "Mere Paas Tum Ho",
+  "Dil-e-Momin",
 ];
 
 /**
@@ -233,8 +282,65 @@ export interface SmartSearchResult {
 }
 
 /**
+ * Splits a string into clean lowercase tokens.
+ */
+function tokenize(str: string): string[] {
+  return cleanString(str).split(/\s+/).filter(Boolean);
+}
+
+/**
+ * Partial-word matcher: "attack tit" matches "Attack on Titan" because every typed
+ * word is the beginning of a word in the title.
+ * Returns 0 when it doesn't qualify.
+ */
+export function tokenPrefixScore(query: string, title: string): number {
+  const q = tokenize(query);
+  const t = tokenize(title);
+  if (q.length === 0 || t.length === 0) return 0;
+
+  let matched = 0;
+  for (const qt of q) {
+    if (t.some((tt) => tt === qt || (qt.length >= 2 && tt.startsWith(qt)))) matched++;
+  }
+  if (matched < q.length) return 0;
+
+  const coverage = q.length / t.length;
+  return 0.72 + Math.min(1, coverage) * 0.28;
+}
+
+/**
+ * Best score of a query against a title, combining exact, substring, partial-word and typo similarity.
+ */
+export function titleRelevance(query: string, title: string | undefined | null): number {
+  if (!title) return 0;
+  return Math.max(calculateSimilarity(query, title), tokenPrefixScore(query, title));
+}
+
+/**
+ * Top dictionary candidates for a query (handles typos AND half-typed titles).
+ */
+export function getTopDictionaryMatches(
+  inputQuery: string,
+  limit = 3,
+  minScore = 0.58
+): Array<{ title: string; score: number }> {
+  const query = cleanString(inputQuery);
+  if (query.length < 2) return [];
+
+  return POPULAR_TITLES_DICTIONARY.map((title) => ({
+    title,
+    score: titleRelevance(query, title),
+  }))
+    .filter((m) => m.score >= minScore)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+}
+
+/**
  * Smart Typo-Tolerant Search:
- * Queries TMDB and AniList, automatically falls back to typo corrections and token variants
+ *  - Searches TMDB + AniList with the typed text AND the closest known titles in parallel
+ *  - Works with partial words ("attack tit"), typos ("atack on titan"), spacing ("spiderman")
+ *  - Re-ranks everything by how closely the title matches what was typed
  */
 export async function executeSmartSearch(query: string): Promise<SmartSearchResult> {
   const trimmed = query.trim();
@@ -242,55 +348,75 @@ export async function executeSmartSearch(query: string): Promise<SmartSearchResu
     return { results: [], suggestion: null, searchedTerm: query };
   }
 
-  // 1. Direct Search
-  const [initialTmdb, initialAnime] = await Promise.all([
-    searchTMDB(trimmed).catch(() => []),
-    searchAnime(trimmed).catch(() => []),
-  ]);
+  const normalized = trimmed.replace(/&/g, " and ").replace(/\s+/g, " ").trim();
+  const dictMatches = getTopDictionaryMatches(normalized, 3, 0.6);
 
-  let combined = deduplicateMedia([...initialTmdb, ...initialAnime]);
-
-  // 2. Check for Typo Suggestion
-  const { suggestion } = getTypoSuggestion(trimmed);
-
-  // If initial search yielded few/no results and we have a typo suggestion, query the suggestion!
-  if (combined.length < 3 && suggestion && suggestion.toLowerCase() !== trimmed.toLowerCase()) {
-    try {
-      const [sugTmdb, sugAnime] = await Promise.all([
-        searchTMDB(suggestion).catch(() => []),
-        searchAnime(suggestion).catch(() => []),
-      ]);
-      const suggestedResults = deduplicateMedia([...sugTmdb, ...sugAnime]);
-      if (suggestedResults.length > 0) {
-        combined = deduplicateMedia([...combined, ...suggestedResults]);
-      }
-    } catch {
-      // Ignore suggestion fetch error
-    }
-  }
-
-  // 3. Fallback to individual word keywords if still empty and multiple words were entered
-  if (combined.length === 0 && trimmed.includes(" ")) {
-    const words = trimmed
-      .split(" ")
-      .filter((w) => w.length >= 4)
-      .sort((a, b) => b.length - a.length);
-
-    if (words.length > 0) {
-      const primaryWord = words[0];
-      const [wordTmdb, wordAnime] = await Promise.all([
-        searchTMDB(primaryWord).catch(() => []),
-        searchAnime(primaryWord).catch(() => []),
-      ]);
-      combined = deduplicateMedia([...wordTmdb, ...wordAnime]);
-    }
-  }
-
-  return {
-    results: combined,
-    suggestion: suggestion && combined.length > 0 && suggestion.toLowerCase() !== trimmed.toLowerCase() ? suggestion : null,
-    searchedTerm: trimmed,
+  // Build unique search variants
+  const variants: string[] = [trimmed];
+  const pushVariant = (v: string) => {
+    const clean = v.trim();
+    if (clean && !variants.some((x) => x.toLowerCase() === clean.toLowerCase())) variants.push(clean);
   };
+
+  if (normalized.toLowerCase() !== trimmed.toLowerCase()) pushVariant(normalized);
+  // Hyphen / spacing variants: "spider man" <-> "spiderman" <-> "spider-man"
+  if (/\s/.test(trimmed)) pushVariant(trimmed.replace(/\s+/g, ""));
+  if (/-/.test(trimmed)) pushVariant(trimmed.replace(/-/g, " "));
+  dictMatches.forEach((m) => pushVariant(m.title));
+
+  const searched = await Promise.all(
+    variants.slice(0, 5).flatMap((v) => [
+      searchTMDB(v).catch(() => [] as MediaItem[]),
+      searchAnime(v).catch(() => [] as MediaItem[]),
+    ])
+  );
+  let combined = deduplicateMedia(searched.flat());
+
+  // Fallback: nothing found at all → try each meaningful word on its own
+  if (combined.length === 0) {
+    const words = tokenize(trimmed)
+      .filter((w) => w.length >= 3)
+      .sort((a, b) => b.length - a.length)
+      .slice(0, 2);
+    if (words.length > 0) {
+      const wordResults = await Promise.all(
+        words.flatMap((w) => [
+          searchTMDB(w).catch(() => [] as MediaItem[]),
+          searchAnime(w).catch(() => [] as MediaItem[]),
+        ])
+      );
+      combined = deduplicateMedia(wordResults.flat());
+    }
+  }
+
+  // Re-rank by relevance to what the user typed (and closest known title), then popularity
+  const targets = [trimmed, ...dictMatches.slice(0, 1).map((m) => m.title)];
+  const scored = combined.map((item) => {
+    let relevance = 0;
+    for (const t of targets) {
+      relevance = Math.max(
+        relevance,
+        titleRelevance(t, item.title),
+        titleRelevance(t, item.originalTitle)
+      );
+    }
+    const popBoost = Math.min(12, Math.log10((item.popularity ?? 0) + 1) * 4);
+    return { item, rank: relevance * 100 + popBoost };
+  });
+  scored.sort((a, b) => b.rank - a.rank);
+  const results = scored.map((s) => s.item);
+
+  const topDict = dictMatches[0];
+  const topResultRelevance = scored[0] ? scored[0].rank : 0;
+  const suggestion =
+    topDict &&
+    cleanString(topDict.title) !== cleanString(trimmed) &&
+    topResultRelevance < 92 &&
+    results.length > 0
+      ? topDict.title
+      : null;
+
+  return { results, suggestion, searchedTerm: trimmed };
 }
 
 function deduplicateMedia(items: MediaItem[]): MediaItem[] {

@@ -83,6 +83,26 @@ export default function ExploreDrawer({ isOpen, onClose }: ExploreDrawerProps) {
           </button>
         </div>
 
+        {/* Desi Dramas & Bollywood quick links */}
+        <div className="grid grid-cols-2 gap-2.5 mt-5">
+          <Link
+            href="/dramas"
+            onClick={onClose}
+            className="flex flex-col p-3.5 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 transition cursor-pointer"
+          >
+            <span className="text-xs font-bold text-emerald-300">Dramas</span>
+            <span className="text-[10px] text-white/50">Indian &amp; Pakistani serials</span>
+          </Link>
+          <Link
+            href="/bollywood"
+            onClick={onClose}
+            className="flex flex-col p-3.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition cursor-pointer"
+          >
+            <span className="text-xs font-bold text-white">Bollywood</span>
+            <span className="text-[10px] text-white/50">Hindi movies &amp; dubs</span>
+          </Link>
+        </div>
+
         {/* 4-Column Quick Access Grid (Aniflix Style) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 my-5">
           <Link

@@ -8,10 +8,27 @@ import { MediaItem } from "@/types/media";
 import { executeSmartSearch } from "@/lib/fuzzySearch";
 import MediaDetailModal from "@/components/MediaDetailModal";
 
+type SearchTab = "all" | "movie" | "tv" | "anime" | "drama";
+
+const TAB_LABELS: Record<SearchTab, string> = {
+  all: "All Content",
+  movie: "Movies",
+  tv: "TV Shows",
+  drama: "Dramas",
+  anime: "Anime",
+};
+
+function isDesiDrama(item: MediaItem): boolean {
+  if (item.mediaType !== "tv") return false;
+  const lang = item.originalLanguage;
+  const countries = item.originCountry ?? [];
+  return lang === "hi" || lang === "ur" || countries.includes("IN") || countries.includes("PK");
+}
+
 export default function SearchModal() {
   const { isSearchOpen, closeSearch } = useWatchlist();
   const [query, setQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<"all" | "movie" | "tv" | "anime">("all");
+  const [activeTab, setActiveTab] = useState<SearchTab>("all");
   const [results, setResults] = useState<MediaItem[]>([]);
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -57,6 +74,7 @@ export default function SearchModal() {
 
   const filteredResults = results.filter((item) => {
     if (activeTab === "all") return true;
+    if (activeTab === "drama") return isDesiDrama(item);
     return item.mediaType === activeTab;
   });
 
@@ -84,7 +102,7 @@ export default function SearchModal() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search movies, anime, TV shows (e.g. 'Inception', 'Attack on Titan')..."
+              placeholder="Search any title — partial words and typos are fine..."
               className="w-full bg-transparent text-white placeholder-gray-400 text-base focus:outline-none"
             />
             {loading && <Loader2 className="w-5 h-5 text-emerald-400 animate-spin shrink-0" />}
@@ -110,17 +128,17 @@ export default function SearchModal() {
 
         {/* Filter Pills */}
         <div className="flex items-center gap-2 px-4 py-2 bg-black/40 border-b border-white/5 overflow-x-auto no-scrollbar">
-          {(["all", "movie", "tv", "anime"] as const).map((tab) => (
+          {(["all", "movie", "tv", "drama", "anime"] as const).map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`text-xs px-3 py-1.5 rounded-full capitalize font-medium transition ${
+              className={`text-xs px-3 py-1.5 rounded-full capitalize font-medium transition shrink-0 ${
                 activeTab === tab
                   ? "bg-emerald-600 text-white shadow-md shadow-emerald-900/30 font-bold"
                   : "bg-white/5 text-gray-400 hover:text-white hover:bg-white/10"
               }`}
             >
-              {tab === "all" ? "All Content" : tab === "movie" ? "Movies" : tab === "tv" ? "TV Shows" : "Anime"}
+              {TAB_LABELS[tab]}
             </button>
           ))}
         </div>
@@ -162,10 +180,10 @@ export default function SearchModal() {
                       "Inception",
                       "Attack on Titan",
                       "Breaking Bad",
-                      "Interstellar",
+                      "Tere Bin",
                       "Demon Slayer",
-                      "Stranger Things",
-                      "Spirited Away",
+                      "Anupamaa",
+                      "Kabhi Main Kabhi Tum",
                       "Oppenheimer",
                     ].map((term) => (
                       <button
@@ -190,7 +208,7 @@ export default function SearchModal() {
                     No results found for &ldquo;{query}&rdquo;
                   </h3>
                   <p className="text-xs text-gray-400 mt-1 max-w-sm mx-auto">
-                    We couldn&apos;t find any matches. Try checking your spelling or search with fewer words.
+                    We couldn&apos;t find any matches. Try fewer words, or just the first part of the title.
                   </p>
                 </div>
                 <div className="flex flex-wrap justify-center gap-2 max-w-md pt-2">
