@@ -268,9 +268,52 @@ async function discoverDesiTV(
 const IN_BASE = { with_origin_country: "IN", with_original_language: "hi" };
 const PK_BASE = { with_origin_country: "PK", with_original_language: "ur" };
 
+// Verified high-demand Pakistani dramas that have active streams on embed hosts
+const VERIFIED_PK_DRAMA_IDS = [
+  217904, // Tere Bin
+  260875, // Kabhi Main Kabhi Tum
+  67170,  // Zindagi Gulzar Hai
+  129682, // Parizaad
+  42109,  // Humsafar
+  80018,  // Suno Chanda
+  244909, // Ishq Murshid
+  124807, // Chupke Chupke
+  224089, // Hum Tum
+  76444,  // Pyarey Afzal
+  75324,  // Alif Allah Aur Insaan
+  154636, // Mere Humsafar
+  94563,  // Ehd-e-Wafa
+  93836,  // Meray Paas Tum Ho
+];
+
+async function fetchTVSummariesByIds(ids: number[]): Promise<MediaItem[]> {
+  const settled = await Promise.all(
+    ids.map(async (id) => {
+      try {
+        const raw = await fetchFromTMDB<RawTMDBItem>(`/tv/${id}`);
+        if (!raw || !raw.id || !raw.poster_path) return null;
+        return normalizeTMDBItem(raw, "tv");
+      } catch {
+        return null;
+      }
+    })
+  );
+  return settled.filter((x): x is MediaItem => x !== null);
+}
+
+function dedupeById(items: MediaItem[]): MediaItem[] {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    const k = String(item.id);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 export const getIndianSerials = (page = 1) =>
   discoverDesiTV(
-    { ...IN_BASE, with_genres: "18", without_genres: "10766", "vote_count.gte": 10, sort_by: "popularity.desc" },
+    { ...IN_BASE, with_genres: "18", without_genres: "10766", "vote_count.gte": 25, sort_by: "popularity.desc" },
     page
   );
 
@@ -280,7 +323,7 @@ export const getRecentIndianSerials = (page = 1) =>
       ...IN_BASE,
       with_genres: "18",
       without_genres: "10766",
-      "vote_count.gte": 5,
+      "vote_count.gte": 15,
       "first_air_date.gte": `${new Date().getFullYear() - 3}-01-01`,
       sort_by: "popularity.desc",
     },
@@ -288,22 +331,39 @@ export const getRecentIndianSerials = (page = 1) =>
   );
 
 export const getIndianCrimeShows = (page = 1) =>
-  discoverDesiTV({ ...IN_BASE, with_genres: "80|9648", sort_by: "popularity.desc" }, page);
+  discoverDesiTV(
+    { ...IN_BASE, with_genres: "80|9648", without_genres: "10766", "vote_count.gte": 20, sort_by: "popularity.desc" },
+    page
+  );
 
 export const getIndianFantasyShows = (page = 1) =>
-  discoverDesiTV({ ...IN_BASE, with_genres: "10765|10751", sort_by: "popularity.desc" }, page);
+  discoverDesiTV(
+    { ...IN_BASE, with_genres: "10765|10751", without_genres: "10766", "vote_count.gte": 15, sort_by: "popularity.desc" },
+    page
+  );
 
-export const getPakistaniDramas = (page = 1) =>
-  discoverDesiTV({ ...PK_BASE, sort_by: "popularity.desc" }, page);
+export const getPakistaniDramas = async (page = 1): Promise<MediaItem[]> => {
+  const [curated, discovered] = await Promise.all([
+    page === 1 ? fetchTVSummariesByIds(VERIFIED_PK_DRAMA_IDS) : Promise.resolve([]),
+    discoverDesiTV({ ...PK_BASE, "vote_count.gte": 5, sort_by: "popularity.desc" }, page),
+  ]);
+  return dedupeById([...curated, ...discovered]);
+};
 
-export const getTopRatedPakistaniDramas = (page = 1) =>
-  discoverDesiTV({ ...PK_BASE, sort_by: "vote_average.desc", "vote_count.gte": 5 }, page);
+export const getTopRatedPakistaniDramas = async (page = 1): Promise<MediaItem[]> => {
+  const [discovered, curated] = await Promise.all([
+    discoverDesiTV({ ...PK_BASE, sort_by: "vote_average.desc", "vote_count.gte": 5 }, page),
+    page === 1 ? fetchTVSummariesByIds(VERIFIED_PK_DRAMA_IDS.slice(0, 8)) : Promise.resolve([]),
+  ]);
+  return dedupeById([...discovered, ...curated]);
+};
 
 export const getRecentPakistaniDramas = (page = 1) =>
   discoverDesiTV(
     {
       ...PK_BASE,
-      "first_air_date.gte": `${new Date().getFullYear() - 2}-01-01`,
+      "vote_count.gte": 3,
+      "first_air_date.gte": `${new Date().getFullYear() - 3}-01-01`,
       sort_by: "popularity.desc",
     },
     page
@@ -311,7 +371,7 @@ export const getRecentPakistaniDramas = (page = 1) =>
 
 export const getClassicPakistaniDramas = (page = 1) =>
   discoverDesiTV(
-    { ...PK_BASE, "first_air_date.lte": "2016-12-31", sort_by: "popularity.desc" },
+    { ...PK_BASE, "vote_count.gte": 5, "first_air_date.lte": "2018-12-31", sort_by: "vote_average.desc" },
     page
   );
 
