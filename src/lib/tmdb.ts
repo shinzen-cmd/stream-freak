@@ -269,13 +269,18 @@ const IN_BASE = { with_origin_country: "IN", with_original_language: "hi" };
 const PK_BASE = { with_origin_country: "PK", with_original_language: "ur" };
 
 export const getIndianSerials = (page = 1) =>
-  discoverDesiTV({ ...IN_BASE, with_genres: "10766|18", sort_by: "popularity.desc" }, page);
+  discoverDesiTV(
+    { ...IN_BASE, with_genres: "18", without_genres: "10766", "vote_count.gte": 10, sort_by: "popularity.desc" },
+    page
+  );
 
 export const getRecentIndianSerials = (page = 1) =>
   discoverDesiTV(
     {
       ...IN_BASE,
-      with_genres: "10766|18",
+      with_genres: "18",
+      without_genres: "10766",
+      "vote_count.gte": 5,
       "first_air_date.gte": `${new Date().getFullYear() - 3}-01-01`,
       sort_by: "popularity.desc",
     },

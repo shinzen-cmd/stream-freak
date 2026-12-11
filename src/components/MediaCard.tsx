@@ -3,9 +3,30 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Star, Bookmark, Play, Plus, Check } from "lucide-react";
+import { Star, Bookmark, Play, Plus, Check, CalendarClock } from "lucide-react";
 import { MediaItem } from "@/types/media";
 import { useWatchlist } from "@/context/WatchlistContext";
+
+function getComingSoonLabel(item: MediaItem): string | null {
+  if (item.status && /NOT_YET_RELEASED|Planned|In Production|Post Production|Rumored/i.test(item.status)) {
+    if (item.releaseDate) {
+      const d = new Date(item.releaseDate);
+      if (!Number.isNaN(d.getTime())) {
+        return `Coming Soon · ${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+      }
+    }
+    return "Coming Soon";
+  }
+
+  if (item.releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(item.releaseDate)) {
+    const releaseMs = new Date(`${item.releaseDate}T00:00:00Z`).getTime();
+    if (!Number.isNaN(releaseMs) && releaseMs > Date.now()) {
+      const d = new Date(releaseMs);
+      return `Coming Soon · ${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+    }
+  }
+  return null;
+}
 
 interface MediaCardProps {
   item: MediaItem;
@@ -16,6 +37,7 @@ interface MediaCardProps {
 export default function MediaCard({ item, priority = false, progressPercent }: MediaCardProps) {
   const { isInWatchlist, toggleWatchlist } = useWatchlist();
   const isSaved = isInWatchlist(item.id);
+  const comingSoonLabel = getComingSoonLabel(item);
 
   const watchUrl = `/watch?type=${item.mediaType}&id=${item.anilistId || item.tmdbId || item.id}`;
 
@@ -65,6 +87,16 @@ export default function MediaCard({ item, priority = false, progressPercent }: M
             </span>
           )}
         </div>
+
+        {/* Coming Soon Banner for Unreleased Titles */}
+        {comingSoonLabel && (
+          <div className="absolute bottom-2.5 left-2 right-2 z-10 pointer-events-none flex items-center justify-center">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/90 text-black text-[10px] font-black uppercase tracking-wide shadow-lg backdrop-blur-md">
+              <CalendarClock className="w-3 h-3 shrink-0" />
+              <span className="truncate">{comingSoonLabel}</span>
+            </span>
+          </div>
+        )}
 
         {/* Continue Watching Progress Bar */}
         {progressPercent !== undefined && progressPercent > 0 && (

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { Capacitor } from "@capacitor/core";
 
 interface OverlayAdBlockerProps {
   embedUrl: string;
@@ -12,22 +11,11 @@ interface OverlayAdBlockerProps {
 }
 
 /**
- * Hosts that actively refuse `<iframe sandbox>` with an anti-sandbox error screen.
- * On Android APK, native MainActivity.java blocks popups/ads even without sandbox.
- * On Web, every other host gets strict iframe sandboxing (no allow-popups / no allow-top-navigation).
- */
-const ANTI_SANDBOX_HOSTS = ["vidrock.net"];
-
-function supportsSandbox(url: string): boolean {
-  const lower = url.toLowerCase();
-  return !ANTI_SANDBOX_HOSTS.some((h) => lower.includes(h));
-}
-
-/**
  * OverlayAdBlocker Component
- * - On Web: applies strict `<iframe sandbox>` (blocking ALL popups & top-frame redirects)
- *   for sandbox-compatible hosts, plus focus-regain protection.
- * - On Android APK: native MainActivity WebViewClient/WebChromeClient blocks all popups & ad hosts.
+ * Renders an unsandboxed iframe (so zero embed hosts ever throw anti-sandbox errors)
+ * while relying on:
+ *  - Native Android MainActivity.java WebViewClient/WebChromeClient ad & popup blocking (APK)
+ *  - Focus-regain protection + VideoPlayerModal allowlisted window.open guard (Web)
  */
 export default function OverlayAdBlocker({
   embedUrl,
@@ -37,9 +25,8 @@ export default function OverlayAdBlocker({
   onError,
 }: OverlayAdBlockerProps) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const useSandbox = !Capacitor.isNativePlatform() && supportsSandbox(embedUrl);
 
-  // Focus blur monitor: automatically regain focus if an unsandboxed iframe attempts a popunder
+  // Focus blur monitor: automatically regain focus if an embed attempts a popunder redirect
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -70,9 +57,6 @@ export default function OverlayAdBlocker({
         src={embedUrl}
         title={title}
         className="absolute inset-0 w-full h-full border-0 z-10"
-        {...(useSandbox
-          ? { sandbox: "allow-scripts allow-same-origin allow-forms allow-presentation" }
-          : {})}
         allowFullScreen
         allow="autoplay; fullscreen; picture-in-picture; encrypted-media; accelerometer; gyroscope"
         referrerPolicy="origin"
