@@ -28,6 +28,7 @@ import VideoPlayer from "@/components/VideoPlayerModal";
 import EpisodeSelector from "@/components/EpisodeSelector";
 import MediaRow from "@/components/MediaRow";
 import DownloadModal from "@/components/DownloadModal";
+import ComingSoonPlayerLock, { isTitleUnreleased } from "@/components/ComingSoonPlayerLock";
 import { useWatchlist } from "@/context/WatchlistContext";
 import { useAuth } from "@/context/AuthContext";
 import { getZokoAnimeDownloadUrl } from "@/lib/getAnimeStream";
@@ -296,27 +297,41 @@ export default function WatchClientView({
         <div className="flex flex-col lg:flex-row gap-5 items-start">
           {/* ════════ LEFT COLUMN: PLAYER & PRIMARY MEDIA ════════ */}
           <div className="w-full lg:w-[67%] xl:w-[70%] 2xl:w-[72%] flex flex-col gap-3.5 min-w-0">
-            {/* Player Container */}
+            {/* Player Container (Locked until release date for Coming Soon titles) */}
             <div id="player-container" className="scroll-mt-20 relative z-30">
-              <VideoPlayer
-                mediaType={initialData.mediaType}
-                id={initialData.id}
-                tmdbId={initialData.tmdbId}
-                anilistId={initialData.anilistId}
-                malId={initialData.malId}
-                audioMode={audioMode}
-                selectedLang={selectedLang}
-                title={initialData.title}
-                posterPath={initialData.posterPath}
-                backdropPath={initialData.backdropPath}
-                season={currentSeason}
-                episode={currentEpisode}
-                episodeTitle={currentEpTitle}
-                autoPlay={autoPlay}
-                totalEpisodes={initialData.episodesCount || initialData.totalEpisodes}
-                onEpisodeChange={(s, e) => handleEpisodeChange(s, e)}
-                onLangCycle={handleQuickAudioCycle}
-              />
+              {isTitleUnreleased(initialData.releaseDate, initialData.status) ? (
+                <ComingSoonPlayerLock
+                  title={initialData.title}
+                  backdropPath={initialData.backdropPath}
+                  posterPath={initialData.posterPath}
+                  releaseDate={initialData.releaseDate}
+                  status={initialData.status}
+                  isSaved={isSaved}
+                  onToggleWatchlist={() => toggleWatchlist(initialData)}
+                  hasTrailer={Boolean(trailerVideo)}
+                  onWatchTrailer={() => setShowTrailerModal(true)}
+                />
+              ) : (
+                <VideoPlayer
+                  mediaType={initialData.mediaType}
+                  id={initialData.id}
+                  tmdbId={initialData.tmdbId}
+                  anilistId={initialData.anilistId}
+                  malId={initialData.malId}
+                  audioMode={audioMode}
+                  selectedLang={selectedLang}
+                  title={initialData.title}
+                  posterPath={initialData.posterPath}
+                  backdropPath={initialData.backdropPath}
+                  season={currentSeason}
+                  episode={currentEpisode}
+                  episodeTitle={currentEpTitle}
+                  autoPlay={autoPlay}
+                  totalEpisodes={initialData.episodesCount || initialData.totalEpisodes}
+                  onEpisodeChange={(s, e) => handleEpisodeChange(s, e)}
+                  onLangCycle={handleQuickAudioCycle}
+                />
+              )}
             </div>
 
             {/* Upcoming Episode Countdown Banner (Aniflix Feature) */}

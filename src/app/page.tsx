@@ -2,7 +2,15 @@ import React from "react";
 import HeroBanner from "@/components/HeroBanner";
 import MediaRow from "@/components/MediaRow";
 import ContinueWatchingRow from "@/components/ContinueWatchingRow";
-import { getTrendingMovies, getTrendingTV, getPopularMovies, getTopRatedTV, getBollywoodMovies, getHollywoodHindiDubbedMovies } from "@/lib/tmdb";
+import {
+  getTrendingMovies,
+  getTrendingTV,
+  getTopRatedTV,
+  getBollywoodMovies,
+  getHollywoodHindiDubbedMovies,
+  getTopRatedPakistaniDramas,
+  getIndianSerials,
+} from "@/lib/tmdb";
 import { getTrendingAnime, getTopRatedAnime } from "@/lib/anilist";
 
 export default async function HomePage() {
@@ -10,7 +18,8 @@ export default async function HomePage() {
     trendingMovies,
     trendingTV,
     trendingAnime,
-    popularMovies,
+    pkDramas,
+    inDramas,
     topRatedTV,
     topRatedAnime,
     bollywoodHits,
@@ -19,12 +28,21 @@ export default async function HomePage() {
     getTrendingMovies("day").catch(() => []),
     getTrendingTV("day").catch(() => []),
     getTrendingAnime(1, 20).catch(() => []),
-    getPopularMovies(1).catch(() => []),
+    getTopRatedPakistaniDramas(1).catch(() => []),
+    getIndianSerials(1).catch(() => []),
     getTopRatedTV(1).catch(() => []),
     getTopRatedAnime(1, 20).catch(() => []),
     getBollywoodMovies(1).catch(() => []),
     getHollywoodHindiDubbedMovies(1).catch(() => []),
   ]);
+
+  // Interleave top Pakistani & Indian dramas for the home page Dramas slider
+  const mixedDramas = [];
+  const maxLen = Math.max(pkDramas.length, inDramas.length);
+  for (let i = 0; i < maxLen && mixedDramas.length < 20; i++) {
+    if (pkDramas[i]) mixedDramas.push(pkDramas[i]);
+    if (inDramas[i]) mixedDramas.push(inDramas[i]);
+  }
 
   // Mix top items for the dynamic Hero Carousel
   const heroItems = [
@@ -50,6 +68,14 @@ export default async function HomePage() {
           items={trendingMovies}
           viewAllHref="/movies"
           iconName="flame"
+        />
+
+        <MediaRow
+          title="Pakistani & Indian Dramas"
+          subtitle="Desi Serials & Web Series"
+          items={mixedDramas}
+          viewAllHref="/dramas"
+          iconName="heart"
         />
 
         <MediaRow
@@ -82,14 +108,6 @@ export default async function HomePage() {
           items={trendingTV}
           viewAllHref="/tv"
           iconName="tv"
-        />
-
-        <MediaRow
-          title="Popular Movies"
-          subtitle="Fan Loved"
-          items={popularMovies}
-          viewAllHref="/explore?type=movie&sort=popularity.desc"
-          iconName="film"
         />
 
         <MediaRow
