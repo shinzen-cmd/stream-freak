@@ -37,7 +37,7 @@ export async function fetchActiveNotifications(): Promise<AppNotification[]> {
   const now = Date.now();
   return (data as AppNotification[]).filter(
     (n) =>
-      !(n.badge && n.badge.startsWith("__sf_cfg:")) &&
+      !(n.badge && n.badge.startsWith("__sf_")) &&
       (!n.expires_at || new Date(n.expires_at).getTime() > now)
   );
 }
@@ -53,7 +53,7 @@ export async function fetchAllNotifications(): Promise<{ data: AppNotification[]
 
   return {
     data: ((data as AppNotification[]) ?? []).filter(
-      (n) => !(n.badge && n.badge.startsWith("__sf_cfg:"))
+      (n) => !(n.badge && n.badge.startsWith("__sf_"))
     ),
     error: error?.message ?? null,
   };
