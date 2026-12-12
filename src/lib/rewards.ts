@@ -9,6 +9,7 @@ export type BadgeId =
   | "streak_3"
   | "streak_7"
   | "party_host"
+  | "insider"
   | "vip"
   | "founder"
   | "beta";
@@ -69,6 +70,12 @@ export const BADGE_CATALOG: BadgeDefinition[] = [
     name: "Cinema Host",
     description: "Hosted a live Watch Party",
     tier: "emerald",
+  },
+  {
+    id: "insider",
+    name: "Secret Insider",
+    description: "Shared Stream Freak and unlocked Neon Cinema Mode",
+    tier: "amber",
   },
   {
     id: "vip",
@@ -373,6 +380,81 @@ export function recordAlertsOptInReward(uid: string | null): UserRewards | null 
     level: nextLvl.level,
     levelTitle: nextLvl.title,
     newBadges: [],
+  });
+
+  return next;
+}
+
+export const SECRET_CINEMA_UNLOCKED_KEY = "sf_secret_cinema_unlocked";
+export const SECRET_CINEMA_ACTIVE_KEY = "sf_secret_cinema_active";
+
+export function isSecretCinemaUnlocked(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(SECRET_CINEMA_UNLOCKED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function isSecretCinemaActive(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return (
+      localStorage.getItem(SECRET_CINEMA_UNLOCKED_KEY) === "1" &&
+      localStorage.getItem(SECRET_CINEMA_ACTIVE_KEY) !== "0"
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function setSecretCinemaActive(active: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(SECRET_CINEMA_ACTIVE_KEY, active ? "1" : "0");
+    window.dispatchEvent(new CustomEvent("sf:secret-cinema-changed", { detail: { active } }));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function recordShareUnlockReward(uid: string | null, xpAmount = 150): UserRewards {
+  const alreadyUnlocked = isSecretCinemaUnlocked();
+  try {
+    localStorage.setItem(SECRET_CINEMA_UNLOCKED_KEY, "1");
+    localStorage.setItem(SECRET_CINEMA_ACTIVE_KEY, "1");
+    window.dispatchEvent(new CustomEvent("sf:secret-cinema-changed", { detail: { active: true } }));
+  } catch {
+    /* ignore */
+  }
+
+  const cur = loadLocalRewards(uid);
+  if (alreadyUnlocked && cur.badges.includes("insider")) {
+    return cur;
+  }
+
+  const prevLvl = getLevelInfo(cur.xp).level;
+  const safeXp = Math.max(25, Math.min(2000, Math.round(xpAmount || 150)));
+  const nextBadges = Array.from(new Set<BadgeId>([...cur.badges, "insider"]));
+  const next: UserRewards = {
+    ...cur,
+    xp: cur.xp + (alreadyUnlocked ? 0 : safeXp),
+    badges: nextBadges,
+  };
+  next.badges = computeUnlockedBadges(next);
+  saveLocalRewards(uid, next);
+  if (uid) void pushRewardsToCloud(uid, next);
+
+  const nextLvl = getLevelInfo(next.xp);
+  emitXpToast({
+    xpGained: alreadyUnlocked ? 0 : safeXp,
+    reason: "Secret Cinema Unlocked!",
+    streak: next.streak,
+    leveledUp: nextLvl.level > prevLvl,
+    level: nextLvl.level,
+    levelTitle: nextLvl.title,
+    newBadges: cur.badges.includes("insider") ? [] : ["Secret Insider"],
   });
 
   return next;

@@ -422,20 +422,22 @@ export default function WatchClientView({
                   <span>{isSaved ? "In My List" : "Add to List"}</span>
                 </button>
 
-                {/* Quick Audio Cycle Button (Aniflix Feature) */}
-                <button
-                  onClick={handleQuickAudioCycle}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white border border-white/10 font-semibold transition cursor-pointer"
-                  title="Click to cycle audio modes"
-                >
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>
-                    Audio:{" "}
-                    <strong className="text-emerald-300 uppercase">
-                      {initialData.mediaType === "anime" ? (audioMode === "dub" ? "ENG DUB" : "JAP SUB") : langDisplayLabel}
-                    </strong>
-                  </span>
-                </button>
+                {/* Quick Audio Cycle Button (Anime Sub / Dub only) */}
+                {initialData.mediaType === "anime" && (
+                  <button
+                    onClick={handleQuickAudioCycle}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white border border-white/10 font-semibold transition cursor-pointer"
+                    title="Switch between Japanese Sub and English Dub"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>
+                      Audio:{" "}
+                      <strong className="text-emerald-300 uppercase">
+                        {audioMode === "dub" ? "ENG DUB" : "JAP SUB"}
+                      </strong>
+                    </span>
+                  </button>
+                )}
 
                 {/* Download Button */}
                 <button

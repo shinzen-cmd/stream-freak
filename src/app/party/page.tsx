@@ -490,13 +490,25 @@ function PartyPageInner() {
   };
 
   const handleSelectTitle = (item: MediaItem) => {
+    const mediaId = item.anilistId || item.tmdbId || item.id;
+    // Default Watch Party to VidLink (captcha-free) while keeping VidRock available in the server bar
+    const previewServers = getPlayerServers({
+      mediaType: item.mediaType,
+      id: mediaId,
+      season: 1,
+      episode: 1,
+      title: item.title,
+      originalLanguage: item.originalLanguage,
+      originCountry: item.originCountry,
+    });
+    const vidlinkIdx = previewServers.findIndex((s) => s.url.includes("vidlink.pro"));
     void broadcastMedia({
       mediaType: item.mediaType,
-      id: item.anilistId || item.tmdbId || item.id,
+      id: mediaId,
       title: item.title,
       season: 1,
       episode: 1,
-      serverIndex: 0,
+      serverIndex: vidlinkIdx >= 0 ? vidlinkIdx : 0,
       originalLanguage: item.originalLanguage,
       originCountry: item.originCountry,
     });
@@ -777,21 +789,30 @@ function PartyPageInner() {
               )}
             </div>
 
-            <div className="flex items-center gap-1.5">
-              {sharedServers.map((s, idx) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => void broadcastMedia({ ...sharedMedia, serverIndex: idx })}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                    sharedMedia.serverIndex === idx
-                      ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-300"
-                      : "bg-white/[0.04] border-white/10 text-white/60 hover:text-white"
-                  }`}
-                >
-                  {s.name}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {sharedServers.map((s, idx) => {
+                const shortLabel = s.url.includes("vidlink.pro")
+                  ? "VidLink"
+                  : s.url.includes("vidrock.net")
+                  ? "VidRock"
+                  : s.url.includes("multiembed.mov")
+                  ? "MultiEmbed"
+                  : s.name;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => void broadcastMedia({ ...sharedMedia, serverIndex: idx })}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                      sharedMedia.serverIndex === idx
+                        ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-300"
+                        : "bg-white/[0.04] border-white/10 text-white/60 hover:text-white"
+                    }`}
+                  >
+                    {shortLabel}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

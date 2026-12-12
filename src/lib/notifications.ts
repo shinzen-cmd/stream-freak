@@ -36,7 +36,9 @@ export async function fetchActiveNotifications(): Promise<AppNotification[]> {
 
   const now = Date.now();
   return (data as AppNotification[]).filter(
-    (n) => !n.expires_at || new Date(n.expires_at).getTime() > now
+    (n) =>
+      !(n.badge && n.badge.startsWith("__sf_cfg:")) &&
+      (!n.expires_at || new Date(n.expires_at).getTime() > now)
   );
 }
 
@@ -50,7 +52,9 @@ export async function fetchAllNotifications(): Promise<{ data: AppNotification[]
     .order("created_at", { ascending: false });
 
   return {
-    data: (data as AppNotification[]) ?? [],
+    data: ((data as AppNotification[]) ?? []).filter(
+      (n) => !(n.badge && n.badge.startsWith("__sf_cfg:"))
+    ),
     error: error?.message ?? null,
   };
 }

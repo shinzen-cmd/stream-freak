@@ -1013,26 +1013,6 @@ export default function VideoPlayer({
 
         {/* Right: Quick Action Buttons */}
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {/* Language / Dub Quick Switcher (Movies & TV) */}
-          {mediaType !== "anime" && onLangCycle && (
-            <button
-              onClick={onLangCycle}
-              title="Switch audio preference (English / Hindi / Tamil / Telugu)"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-white/85 text-xs font-semibold border border-white/10 transition cursor-pointer"
-            >
-              <Languages className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="uppercase">
-                {selectedLang === "hi"
-                  ? "Hindi"
-                  : selectedLang === "ta"
-                  ? "Tamil"
-                  : selectedLang === "te"
-                  ? "Telugu"
-                  : "English"}
-              </span>
-            </button>
-          )}
-
           {/* Previous / Next Episode */}
           {mediaType !== "movie" && (
             <>

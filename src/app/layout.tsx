@@ -9,6 +9,7 @@ import SearchModal from "@/components/SearchModal";
 import CapacitorBackHandler from "@/components/CapacitorBackHandler";
 import FloatingBottomNav from "@/components/FloatingBottomNav";
 import GlobalAnnouncementModal from "@/components/GlobalAnnouncementModal";
+import GrowthPopupsManager from "@/components/GrowthPopupsManager";
 import TvNavigationHandler from "@/components/TvNavigationHandler";
 import PushNotificationRegistrar from "@/components/PushNotificationRegistrar";
 import MaintenanceGate from "@/components/MaintenanceGate";
@@ -154,6 +155,7 @@ export default function RootLayout({
           <XpRewardToast />
           <MaintenanceGate />
           <GlobalAnnouncementModal />
+          <GrowthPopupsManager />
           <Navbar />
           <SearchModal />
           <main className="flex-1 w-full pb-[env(safe-area-inset-bottom,0px)]" suppressHydrationWarning>

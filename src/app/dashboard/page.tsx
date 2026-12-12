@@ -28,12 +28,20 @@ import {
   ChevronDown,
   ChevronUp,
   Smartphone,
+  Sparkles,
+  Gift,
 } from "lucide-react";
 import { getSession, signOut, AuthUser } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { apiUrl } from "@/lib/apiBase";
 import { getLevelInfo } from "@/lib/rewards";
 import { DEFAULT_SITE_CONFIG, SiteConfig } from "@/lib/siteConfig";
+import {
+  DEFAULT_SHARE_UNLOCK_CONFIG,
+  DEFAULT_WHATS_NEW_CONFIG,
+  ShareUnlockConfig,
+  WhatsNewConfig,
+} from "@/lib/popupConfigs";
 import AdminNotificationStudio from "@/components/AdminNotificationStudio";
 
 interface RecentWatchEntry {
@@ -83,6 +91,8 @@ interface DashboardData {
   requestsReady: boolean;
   config: SiteConfig;
   configReady: boolean;
+  whatsNewConfig: WhatsNewConfig;
+  shareUnlockConfig: ShareUnlockConfig;
   topWatched: TopWatchedItem[];
   activeNotifications: number;
   totalWatchlistItems: number;
@@ -101,6 +111,7 @@ const STREAM_SERVERS = [
 const NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: BarChart3 },
   { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "popups", label: "Popups", icon: Sparkles },
   { id: "users", label: "Users", icon: Users },
   { id: "requests", label: "Requests", icon: Inbox },
   { id: "servers", label: "Servers", icon: Server },
@@ -167,6 +178,8 @@ export default function Dashboard() {
     requestsReady: true,
     config: DEFAULT_SITE_CONFIG,
     configReady: true,
+    whatsNewConfig: DEFAULT_WHATS_NEW_CONFIG,
+    shareUnlockConfig: DEFAULT_SHARE_UNLOCK_CONFIG,
     topWatched: [],
     activeNotifications: 0,
     totalWatchlistItems: 0,
@@ -212,6 +225,8 @@ export default function Dashboard() {
         requestsReady: manageJson?.requestsReady !== false,
         config: manageJson?.config ?? DEFAULT_SITE_CONFIG,
         configReady: manageJson?.configReady !== false,
+        whatsNewConfig: manageJson?.whatsNewConfig ?? DEFAULT_WHATS_NEW_CONFIG,
+        shareUnlockConfig: manageJson?.shareUnlockConfig ?? DEFAULT_SHARE_UNLOCK_CONFIG,
         topWatched: manageJson?.topWatched ?? [],
         activeNotifications: notifCountRes.count ?? 0,
         totalWatchlistItems,
@@ -483,6 +498,449 @@ export default function Dashboard() {
 
           {/* NOTIFICATIONS TAB */}
           {tab === "notifications" && <AdminNotificationStudio />}
+
+          {/* POPUPS TAB (What's New Timed Popup + Share & Unlock Secret Perk) */}
+          {tab === "popups" && (
+            <div className="flex flex-col gap-5">
+              {/* 1. What's New Timed Popup Controls */}
+              <div className="bg-[#0e1017] border border-white/[0.07] rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <Sparkles className="w-5 h-5 text-emerald-400" />
+                    <div>
+                      <h2 className="text-base font-bold text-white">What&apos;s New Timed Popup</h2>
+                      <p className="text-xs text-white/45">
+                        Highlights new features &amp; controls with an auto-close countdown timer.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const bumped = `v${Date.now().toString(36).slice(-5)}`;
+                      setData((prev) => ({
+                        ...prev,
+                        whatsNewConfig: { ...prev.whatsNewConfig, versionKey: bumped },
+                      }));
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-semibold text-emerald-300 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Re-show to All Users
+                  </button>
+                </div>
+
+                <SwitchRow
+                  label="Enable What's New Popup"
+                  hint="Shows once per version key to users on Web & Android APK"
+                  checked={data.whatsNewConfig.enabled}
+                  onChange={(v) =>
+                    setData((prev) => ({
+                      ...prev,
+                      whatsNewConfig: { ...prev.whatsNewConfig, enabled: v },
+                    }))
+                  }
+                />
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">Badge Label</label>
+                    <input
+                      value={data.whatsNewConfig.badge}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          whatsNewConfig: { ...prev.whatsNewConfig, badge: e.target.value },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500/60"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">Version Key</label>
+                    <input
+                      value={data.whatsNewConfig.versionKey}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          whatsNewConfig: { ...prev.whatsNewConfig, versionKey: e.target.value },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500/60"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">
+                      Display Duration (sec, 0 = manual)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={120}
+                      value={data.whatsNewConfig.durationSeconds}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          whatsNewConfig: {
+                            ...prev.whatsNewConfig,
+                            durationSeconds: Math.max(0, Number(e.target.value) || 0),
+                          },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500/60"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">
+                      Stop Showing After (optional)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={
+                        data.whatsNewConfig.expiresAt
+                          ? data.whatsNewConfig.expiresAt.slice(0, 16)
+                          : ""
+                      }
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          whatsNewConfig: {
+                            ...prev.whatsNewConfig,
+                            expiresAt: e.target.value ? new Date(e.target.value).toISOString() : null,
+                          },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500/60"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">Headline</label>
+                    <input
+                      value={data.whatsNewConfig.title}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          whatsNewConfig: { ...prev.whatsNewConfig, title: e.target.value },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500/60"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">Button Text</label>
+                    <input
+                      value={data.whatsNewConfig.ctaLabel}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          whatsNewConfig: { ...prev.whatsNewConfig, ctaLabel: e.target.value },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500/60"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] text-white/50 block mb-1">Subtitle</label>
+                  <input
+                    value={data.whatsNewConfig.subtitle}
+                    onChange={(e) =>
+                      setData((prev) => ({
+                        ...prev,
+                        whatsNewConfig: { ...prev.whatsNewConfig, subtitle: e.target.value },
+                      }))
+                    }
+                    className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-500/60"
+                  />
+                </div>
+
+                {/* Highlights Editor */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-white/80">
+                      Feature &amp; Control Highlights ({data.whatsNewConfig.highlights.length})
+                    </span>
+                    {data.whatsNewConfig.highlights.length < 6 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setData((prev) => ({
+                            ...prev,
+                            whatsNewConfig: {
+                              ...prev.whatsNewConfig,
+                              highlights: [
+                                ...prev.whatsNewConfig.highlights,
+                                { tag: "New", title: "New Feature", detail: "Describe how users can enjoy this feature." },
+                              ],
+                            },
+                          }))
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[11px] font-bold text-emerald-300 cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" /> Add Item
+                      </button>
+                    )}
+                  </div>
+
+                  {data.whatsNewConfig.highlights.map((hl, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3 rounded-xl bg-white/[0.025] border border-white/[0.07] grid grid-cols-1 sm:grid-cols-12 gap-2 items-start"
+                    >
+                      <input
+                        value={hl.tag}
+                        placeholder="Tag"
+                        onChange={(e) => {
+                          const next = [...data.whatsNewConfig.highlights];
+                          next[idx] = { ...next[idx], tag: e.target.value };
+                          setData((prev) => ({
+                            ...prev,
+                            whatsNewConfig: { ...prev.whatsNewConfig, highlights: next },
+                          }));
+                        }}
+                        className="sm:col-span-2 bg-white/[0.05] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-emerald-300 font-semibold outline-none"
+                      />
+                      <input
+                        value={hl.title}
+                        placeholder="Feature Title"
+                        onChange={(e) => {
+                          const next = [...data.whatsNewConfig.highlights];
+                          next[idx] = { ...next[idx], title: e.target.value };
+                          setData((prev) => ({
+                            ...prev,
+                            whatsNewConfig: { ...prev.whatsNewConfig, highlights: next },
+                          }));
+                        }}
+                        className="sm:col-span-4 bg-white/[0.05] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white font-semibold outline-none"
+                      />
+                      <input
+                        value={hl.detail}
+                        placeholder="Short engaging description..."
+                        onChange={(e) => {
+                          const next = [...data.whatsNewConfig.highlights];
+                          next[idx] = { ...next[idx], detail: e.target.value };
+                          setData((prev) => ({
+                            ...prev,
+                            whatsNewConfig: { ...prev.whatsNewConfig, highlights: next },
+                          }));
+                        }}
+                        className="sm:col-span-5 bg-white/[0.05] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white/80 outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = data.whatsNewConfig.highlights.filter((_, i) => i !== idx);
+                          setData((prev) => ({
+                            ...prev,
+                            whatsNewConfig: { ...prev.whatsNewConfig, highlights: next },
+                          }));
+                        }}
+                        className="sm:col-span-1 p-1.5 rounded-lg text-white/40 hover:text-rose-400 hover:bg-rose-500/10 flex justify-center cursor-pointer"
+                        aria-label="Remove highlight"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 2. Share & Unlock Secret Feature + XP Popup Controls */}
+              <div className="bg-[#0e1017] border border-white/[0.07] rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
+                <div className="flex items-center gap-2.5">
+                  <Gift className="w-5 h-5 text-amber-400" />
+                  <div>
+                    <h2 className="text-base font-bold text-white">Share &amp; Unlock Secret Feature Popup</h2>
+                    <p className="text-xs text-white/45">
+                      Rewards users with bonus XP + Secret Neon Cinema Glow + Insider Badge when they share Stream Freak.
+                    </p>
+                  </div>
+                </div>
+
+                <SwitchRow
+                  label="Enable Share & Unlock Popup"
+                  hint="Prompts users who haven't unlocked the secret perk yet"
+                  checked={data.shareUnlockConfig.enabled}
+                  onChange={(v) =>
+                    setData((prev) => ({
+                      ...prev,
+                      shareUnlockConfig: { ...prev.shareUnlockConfig, enabled: v },
+                    }))
+                  }
+                />
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">Bonus XP Reward</label>
+                    <input
+                      type="number"
+                      min={25}
+                      max={2000}
+                      value={data.shareUnlockConfig.xpReward}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          shareUnlockConfig: {
+                            ...prev.shareUnlockConfig,
+                            xpReward: Math.max(25, Number(e.target.value) || 150),
+                          },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">Delay After Load (sec)</label>
+                    <input
+                      type="number"
+                      min={3}
+                      max={300}
+                      value={data.shareUnlockConfig.delaySeconds}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          shareUnlockConfig: {
+                            ...prev.shareUnlockConfig,
+                            delaySeconds: Math.max(3, Number(e.target.value) || 20),
+                          },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">Remind Cooldown (hours)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={720}
+                      value={data.shareUnlockConfig.cooldownHours}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          shareUnlockConfig: {
+                            ...prev.shareUnlockConfig,
+                            cooldownHours: Math.max(1, Number(e.target.value) || 24),
+                          },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">Popup Headline</label>
+                    <input
+                      value={data.shareUnlockConfig.title}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          shareUnlockConfig: { ...prev.shareUnlockConfig, title: e.target.value },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">Secret Feature Name</label>
+                    <input
+                      value={data.shareUnlockConfig.secretFeatureName}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          shareUnlockConfig: { ...prev.shareUnlockConfig, secretFeatureName: e.target.value },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[11px] text-white/50 block mb-1">Popup Subtitle</label>
+                  <input
+                    value={data.shareUnlockConfig.subtitle}
+                    onChange={(e) =>
+                      setData((prev) => ({
+                        ...prev,
+                        shareUnlockConfig: { ...prev.shareUnlockConfig, subtitle: e.target.value },
+                      }))
+                    }
+                    className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] text-white/50 block mb-1">Secret Feature Description</label>
+                  <input
+                    value={data.shareUnlockConfig.secretFeatureDesc}
+                    onChange={(e) =>
+                      setData((prev) => ({
+                        ...prev,
+                        shareUnlockConfig: { ...prev.shareUnlockConfig, secretFeatureDesc: e.target.value },
+                      }))
+                    }
+                    className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">Share Invite Message</label>
+                    <input
+                      value={data.shareUnlockConfig.shareMessage}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          shareUnlockConfig: { ...prev.shareUnlockConfig, shareMessage: e.target.value },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-white/50 block mb-1">Share URL</label>
+                    <input
+                      value={data.shareUnlockConfig.shareUrl}
+                      onChange={(e) =>
+                        setData((prev) => ({
+                          ...prev,
+                          shareUnlockConfig: { ...prev.shareUnlockConfig, shareUrl: e.target.value },
+                        }))
+                      }
+                      className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={busyId === "save_popups"}
+                onClick={() =>
+                  void runAction(
+                    "save_popups",
+                    {
+                      action: "save_popup_configs",
+                      whatsNew: data.whatsNewConfig,
+                      shareUnlock: data.shareUnlockConfig,
+                    },
+                    "What's New & Share-to-Unlock popups saved live!"
+                  )
+                }
+                className="self-start inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition disabled:opacity-50 cursor-pointer"
+              >
+                {busyId === "save_popups" && <Loader2 className="w-4 h-4 animate-spin" />}
+                Save Popup Controls Live
+              </button>
+            </div>
+          )}
 
           {/* USERS TAB (Role, Ban, Exclusive Badges!) */}
           {tab === "users" && (

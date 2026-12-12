@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin, verifyAdminCaller } from "@/lib/fcmServer";
 import { DEFAULT_SITE_CONFIG } from "@/lib/siteConfig";
+import {
+  DEFAULT_SHARE_UNLOCK_CONFIG,
+  DEFAULT_WHATS_NEW_CONFIG,
+  mergeShareUnlockConfig,
+  mergeWhatsNewConfig,
+  SHARE_UNLOCK_BADGE_KEY,
+  WHATS_NEW_BADGE_KEY,
+} from "@/lib/popupConfigs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,13 +39,17 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const [profilesRes, rewardsRes, requestsRes, configRes, userDataRes, pushTokensRes] = await Promise.all([
+  const [profilesRes, rewardsRes, requestsRes, configRes, userDataRes, pushTokensRes, popupCfgRes] = await Promise.all([
     supa.from("profiles").select("id,email,role,banned,created_at").order("created_at", { ascending: false }).limit(200),
     supa.from("user_rewards").select("user_id,xp,streak,watch_count,special_badges,updated_at"),
     supa.from("user_requests").select("*").order("created_at", { ascending: false }).limit(100),
     supa.from("site_config").select("*").eq("id", 1).maybeSingle(),
     supa.from("user_data").select("user_id,watchlist,history,updated_at").limit(200),
     supa.from("push_tokens").select("user_id,platform,updated_at").limit(500),
+    supa
+      .from("notifications")
+      .select("id,badge,message")
+      .in("badge", [WHATS_NEW_BADGE_KEY, SHARE_UNLOCK_BADGE_KEY]),
   ]);
 
   // Fallback if `banned` column doesn't exist yet on profiles
@@ -156,6 +168,21 @@ export async function GET(req: NextRequest) {
     };
   });
 
+  let whatsNewConfig = DEFAULT_WHATS_NEW_CONFIG;
+  let shareUnlockConfig = DEFAULT_SHARE_UNLOCK_CONFIG;
+  for (const row of popupCfgRes.data ?? []) {
+    try {
+      const parsed = JSON.parse(String(row.message || "{}"));
+      if (row.badge === WHATS_NEW_BADGE_KEY) {
+        whatsNewConfig = mergeWhatsNewConfig(parsed);
+      } else if (row.badge === SHARE_UNLOCK_BADGE_KEY) {
+        shareUnlockConfig = mergeShareUnlockConfig(parsed);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
   return NextResponse.json({
     users,
     requests: requestsRes.data ?? [],
@@ -165,6 +192,8 @@ export async function GET(req: NextRequest) {
       : DEFAULT_SITE_CONFIG,
     configReady: !configRes.error,
     topWatched,
+    whatsNewConfig,
+    shareUnlockConfig,
   });
 }
 
@@ -250,6 +279,63 @@ export async function POST(req: NextRequest) {
     const { error } = await supa.from("site_config").upsert(payload, { onConflict: "id" });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true, config: payload });
+  }
+
+  if (action === "save_popup_configs") {
+    const nextWhatsNew = mergeWhatsNewConfig(body.whatsNew);
+    const nextShareUnlock = mergeShareUnlockConfig(body.shareUnlock);
+
+    const saveRow = async (badgeKey: string, title: string, value: unknown) => {
+      const { data: existing } = await supa
+        .from("notifications")
+        .select("id")
+        .eq("badge", badgeKey)
+        .limit(1)
+        .maybeSingle();
+
+      const serialized = JSON.stringify(value);
+      if (existing?.id) {
+        const { error } = await supa
+          .from("notifications")
+          .update({
+            title,
+            message: serialized,
+            active: true,
+            dismissible: true,
+            show_once: false,
+            expires_at: null,
+          })
+          .eq("id", existing.id);
+        return error;
+      }
+
+      const { error } = await supa.from("notifications").insert({
+        title,
+        message: serialized,
+        tone: "info",
+        badge: badgeKey,
+        image_url: null,
+        cta_label: null,
+        cta_url: null,
+        dismissible: true,
+        show_once: false,
+        active: true,
+        expires_at: null,
+      });
+      return error;
+    };
+
+    const err1 = await saveRow(WHATS_NEW_BADGE_KEY, "What's New Config", nextWhatsNew);
+    if (err1) return NextResponse.json({ error: err1.message }, { status: 500 });
+
+    const err2 = await saveRow(SHARE_UNLOCK_BADGE_KEY, "Share Unlock Config", nextShareUnlock);
+    if (err2) return NextResponse.json({ error: err2.message }, { status: 500 });
+
+    return NextResponse.json({
+      ok: true,
+      whatsNewConfig: nextWhatsNew,
+      shareUnlockConfig: nextShareUnlock,
+    });
   }
 
   if (action === "resolve_request") {
