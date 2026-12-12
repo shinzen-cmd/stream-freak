@@ -320,6 +320,8 @@ export default function WatchClientView({
                   malId={initialData.malId}
                   audioMode={audioMode}
                   selectedLang={selectedLang}
+                  originalLanguage={initialData.originalLanguage}
+                  originCountry={initialData.originCountry}
                   title={initialData.title}
                   posterPath={initialData.posterPath}
                   backdropPath={initialData.backdropPath}

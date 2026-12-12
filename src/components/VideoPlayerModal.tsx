@@ -51,6 +51,8 @@ interface VideoPlayerProps {
   malId?: number | null;
   audioMode?: "sub" | "dub";
   selectedLang?: string;
+  originalLanguage?: string;
+  originCountry?: string[];
   title: string;
   posterPath: string | null;
   backdropPath: string | null;
@@ -71,6 +73,8 @@ export default function VideoPlayer({
   malId,
   audioMode = "sub",
   selectedLang = "en",
+  originalLanguage,
+  originCountry,
   title,
   posterPath,
   backdropPath,
@@ -161,8 +165,10 @@ export default function VideoPlayer({
         season,
         episode,
         title,
+        originalLanguage,
+        originCountry,
       }),
-    [mediaType, id, tmdbId, anilistId, malId, audioMode, selectedLang, season, episode, title]
+    [mediaType, id, tmdbId, anilistId, malId, audioMode, selectedLang, season, episode, title, originalLanguage, originCountry]
   );
 
   // For anime: resolve multi-worker stream data

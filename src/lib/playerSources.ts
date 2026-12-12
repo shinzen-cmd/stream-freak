@@ -12,6 +12,8 @@ export interface StreamSourceConfig {
   audioMode?: "sub" | "dub";
   lang?: string;
   title?: string;
+  originalLanguage?: string;
+  originCountry?: string[];
 }
 
 function isValidId(id: unknown): boolean {
@@ -54,6 +56,8 @@ export function getPlayerServers(config: StreamSourceConfig): PlayerServer[] {
     audioMode = "sub",
     lang = "en",
     title,
+    originalLanguage,
+    originCountry,
   } = config;
 
   const targetId =
@@ -82,6 +86,20 @@ export function getPlayerServers(config: StreamSourceConfig): PlayerServer[] {
 
   // ── TV SHOWS ──────────────────────────────────────────────────────
   if (mediaType === "tv") {
+    const isDesiDrama =
+      originalLanguage === "ur" ||
+      originalLanguage === "hi" ||
+      (originCountry ?? []).some((c) => c === "PK" || c === "IN");
+
+    if (isDesiDrama) {
+      // VidLink reliably plays Pakistani & Indian drama serials cleanly
+      return [
+        { id: "s1", name: "Server 1", url: `https://vidlink.pro/tv/${targetId}/${season}/${episode}`, quality: "1080p", description: "VidLink Primary (Dramas)" },
+        { id: "s2", name: "Server 2", url: `https://vidrock.net/tv/${targetId}/${season}/${episode}${vidRockQuery}`, quality: "1080p", description: "VidRock Backup" },
+        { id: "s3", name: "Server 3", url: `https://multiembed.mov/?video_id=${targetId}&tmdb=1&s=${season}&e=${episode}${isMultiLang ? `&lang=${lang}` : ""}`, quality: "HD", description: "MultiEmbed Fallback" },
+      ];
+    }
+
     return [
       { id: "s1", name: "Server 1", url: `https://vidrock.net/tv/${targetId}/${season}/${episode}${vidRockQuery}`, quality: "1080p", description: "VidRock Primary" },
       { id: "s2", name: "Server 2", url: `https://vidlink.pro/tv/${targetId}/${season}/${episode}`, quality: "1080p", description: isMultiLang ? `VidLink (${langUpper})` : "VidLink Backup" },

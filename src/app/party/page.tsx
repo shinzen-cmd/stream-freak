@@ -1,9 +1,12 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Image from "next/image";
 import {
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Film,
   Loader2,
@@ -12,7 +15,9 @@ import {
   Minimize2,
   MessageSquare,
   MonitorUp,
+  Play,
   Radio,
+  Search,
   Send,
   Share2,
   StopCircle,
@@ -25,6 +30,10 @@ import { supabase } from "@/lib/supabase";
 import { shareOrigin } from "@/lib/apiBase";
 import { useAuth } from "@/context/AuthContext";
 import { recordPartyReward } from "@/lib/rewards";
+import { executeSmartSearch } from "@/lib/fuzzySearch";
+import { getPlayerServers } from "@/lib/playerSources";
+import { MediaItem, MediaType } from "@/types/media";
+import OverlayAdBlocker from "@/components/OverlayAdBlocker";
 import AuthGateModal from "@/components/AuthGateModal";
 
 interface ChatMessage {
@@ -39,6 +48,17 @@ interface FloatingReaction {
   id: string;
   emoji: string;
   left: number;
+}
+
+interface SharedMediaState {
+  mediaType: MediaType;
+  id: string | number;
+  title: string;
+  season: number;
+  episode: number;
+  serverIndex: number;
+  originalLanguage?: string;
+  originCountry?: string[];
 }
 
 const REACTIONS = ["🍿", "🔥", "😂", "😮", "❤️", "👏"];
@@ -79,15 +99,25 @@ function PartyPageInner() {
   const [activeCode, setActiveCode] = useState(codeParam);
   const [isHost, setIsHost] = useState(roleParam);
   const [activeTitle, setActiveTitle] = useState(titleParam || "Stream Freak Cinema");
+  const [canScreenShare, setCanScreenShare] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const [streamConnected, setStreamConnected] = useState(false);
   const [muted, setMuted] = useState(true);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Chat & Presence state
+  // Phone-friendly synced stream state (works on 2 phones with zero PC!)
+  const [sharedMedia, setSharedMedia] = useState<SharedMediaState | null>(null);
+  const sharedMediaRef = useRef<SharedMediaState | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState("");
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [pickerResults, setPickerResults] = useState<MediaItem[]>([]);
+
+  // Chat & Fullscreen state
   const [chatOpen, setChatOpen] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [cssFullscreen, setCssFullscreen] = useState(false);
   const [fsChatOpen, setFsChatOpen] = useState(true);
   const [fsLatestToast, setFsLatestToast] = useState<ChatMessage | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -111,6 +141,17 @@ function PartyPageInner() {
   const rewardedCodeRef = useRef<string>("");
 
   useEffect(() => {
+    sharedMediaRef.current = sharedMedia;
+  }, [sharedMedia]);
+
+  useEffect(() => {
+    setCanScreenShare(
+      typeof navigator !== "undefined" &&
+        Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function")
+    );
+  }, []);
+
+  useEffect(() => {
     setActiveCode(codeParam);
     setIsHost(roleParam);
     if (titleParam) setActiveTitle(titleParam);
@@ -122,6 +163,43 @@ function PartyPageInner() {
     rewardedCodeRef.current = activeCode;
     recordPartyReward(user?.uid ?? null, isHost);
   }, [activeCode, isHost, user?.uid]);
+
+  // Debounced inline title search for Phone-to-Phone Watch Together
+  useEffect(() => {
+    if (!pickerOpen || !pickerQuery.trim()) {
+      setPickerResults([]);
+      setPickerLoading(false);
+      return;
+    }
+    const t = window.setTimeout(async () => {
+      setPickerLoading(true);
+      try {
+        const res = await executeSmartSearch(pickerQuery);
+        setPickerResults(res.results.slice(0, 12));
+      } catch {
+        setPickerResults([]);
+      } finally {
+        setPickerLoading(false);
+      }
+    }, 260);
+    return () => window.clearTimeout(t);
+  }, [pickerOpen, pickerQuery]);
+
+  const sharedServers = useMemo(() => {
+    if (!sharedMedia) return [];
+    return getPlayerServers({
+      mediaType: sharedMedia.mediaType,
+      id: sharedMedia.id,
+      season: sharedMedia.season,
+      episode: sharedMedia.episode,
+      title: sharedMedia.title,
+      originalLanguage: sharedMedia.originalLanguage,
+      originCountry: sharedMedia.originCountry,
+    });
+  }, [sharedMedia]);
+
+  const activeSharedEmbedUrl =
+    sharedServers[sharedMedia?.serverIndex ?? 0]?.url || sharedServers[0]?.url || "";
 
   const cleanupStreams = useCallback(() => {
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -185,7 +263,7 @@ function PartyPageInner() {
     });
   }, []);
 
-  // Connect Supabase Realtime signaling + chat + presence
+  // Connect Supabase Realtime signaling + synced media + chat + presence
   useEffect(() => {
     if (!activeCode) return;
 
@@ -213,15 +291,33 @@ function PartyPageInner() {
           setFloating((prev) => prev.filter((item) => item.id !== id));
         }, 2500);
       })
+      .on("broadcast", { event: "party-media" }, ({ payload }) => {
+        const nextMedia = payload as SharedMediaState | null;
+        if (nextMedia && nextMedia.id) {
+          cleanupStreams();
+          setSharedMedia(nextMedia);
+          setActiveTitle(nextMedia.title);
+        } else {
+          setSharedMedia(null);
+        }
+      })
       .on("broadcast", { event: "viewer-ready" }, ({ payload }) => {
         const { from } = (payload ?? {}) as { from?: string };
-        if (isHost && from && localStreamRef.current) {
+        if (!isHost || !from) return;
+        if (localStreamRef.current) {
           void connectViewerAsHost(from);
+        } else if (sharedMediaRef.current) {
+          void channel.send({
+            type: "broadcast",
+            event: "party-media",
+            payload: sharedMediaRef.current,
+          });
         }
       })
       .on("broadcast", { event: "host-stream-started" }, ({ payload }) => {
         const { title } = (payload ?? {}) as { title?: string };
         if (title) setActiveTitle(title);
+        setSharedMedia(null);
         if (!isHost) {
           void channel.send({
             type: "broadcast",
@@ -253,6 +349,7 @@ function PartyPageInner() {
         pc.ontrack = (e) => {
           const remoteStream = e.streams[0];
           if (videoRef.current && remoteStream) {
+            setSharedMedia(null);
             videoRef.current.srcObject = remoteStream;
             videoRef.current.play().catch(() => {});
             setStreamConnected(true);
@@ -324,8 +421,8 @@ function PartyPageInner() {
               id: `sys-${Date.now()}`,
               sender: "Stream Freak",
               text: isHost
-                ? `Room ${activeCode} is live. Share your screen & audio to begin the screening.`
-                : `Joined room ${activeCode}. Waiting for the host's live feed...`,
+                ? `Room ${activeCode} is live. Pick any movie, drama, or anime to watch together on phones, or share your screen from PC.`
+                : `Joined room ${activeCode}. Syncing with the host...`,
               time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
               isSystem: true,
             },
@@ -349,17 +446,20 @@ function PartyPageInner() {
     };
   }, [activeCode, isHost, displayName, connectViewerAsHost, cleanupStreams]);
 
-  // Track browser fullscreen state on the cinema stage wrapper
+  // Track browser fullscreen state
   useEffect(() => {
     const onFsChange = () => {
       const active = Boolean(document.fullscreenElement);
       setIsFullscreen(active);
+      if (!active) setCssFullscreen(false);
     };
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  // Scroll ONLY inside the chat container (never yank the whole page scroll!)
+  const inFullscreen = isFullscreen || cssFullscreen;
+
+  // Scroll ONLY inside the chat container (never jumps the page!)
   useEffect(() => {
     if (chatListRef.current) {
       chatListRef.current.scrollTop = chatListRef.current.scrollHeight;
@@ -369,17 +469,43 @@ function PartyPageInner() {
     }
 
     const latest = messages[messages.length - 1];
-    if (isFullscreen && !fsChatOpen && latest && !latest.isSystem) {
+    if (inFullscreen && !fsChatOpen && latest && !latest.isSystem) {
       setFsLatestToast(latest);
       if (fsToastTimerRef.current) window.clearTimeout(fsToastTimerRef.current);
       fsToastTimerRef.current = window.setTimeout(() => setFsLatestToast(null), 4000);
     }
-  }, [messages, isFullscreen, fsChatOpen]);
+  }, [messages, inFullscreen, fsChatOpen]);
+
+  const broadcastMedia = async (next: SharedMediaState) => {
+    cleanupStreams();
+    setSharedMedia(next);
+    setActiveTitle(next.title);
+    setPickerOpen(false);
+    setPickerQuery("");
+    await channelRef.current?.send({
+      type: "broadcast",
+      event: "party-media",
+      payload: next,
+    });
+  };
+
+  const handleSelectTitle = (item: MediaItem) => {
+    void broadcastMedia({
+      mediaType: item.mediaType,
+      id: item.anilistId || item.tmdbId || item.id,
+      title: item.title,
+      season: 1,
+      episode: 1,
+      serverIndex: 0,
+      originalLanguage: item.originalLanguage,
+      originCountry: item.originCountry,
+    });
+  };
 
   const handleStartSharing = async () => {
     setError("");
     if (!navigator.mediaDevices?.getDisplayMedia) {
-      setError("Screen sharing requires a desktop browser (Chrome, Edge, Brave, or Safari). Viewers can watch from any phone or laptop.");
+      setPickerOpen(true);
       return;
     }
 
@@ -389,6 +515,7 @@ function PartyPageInner() {
         audio: true,
       });
 
+      setSharedMedia(null);
       localStreamRef.current = stream;
       setIsSharing(true);
       if (videoRef.current) {
@@ -501,15 +628,29 @@ function PartyPageInner() {
     }
   };
 
-  const handleToggleFullscreen = () => {
-    const el = stageRef.current || videoRef.current;
-    if (!el) return;
+  const handleToggleFullscreen = async () => {
     if (document.fullscreenElement) {
-      void document.exitFullscreen();
-    } else {
-      void el.requestFullscreen?.();
+      await document.exitFullscreen().catch(() => {});
+      setCssFullscreen(false);
+      return;
     }
+    if (cssFullscreen) {
+      setCssFullscreen(false);
+      return;
+    }
+    const el = stageRef.current;
+    if (el?.requestFullscreen) {
+      try {
+        await el.requestFullscreen();
+        return;
+      } catch {
+        /* fallback to CSS theater fullscreen on mobile WebView / iOS */
+      }
+    }
+    setCssFullscreen(true);
   };
+
+  const hasActiveMedia = Boolean(isSharing || streamConnected || sharedMedia);
 
   // Active Cinema Room View
   if (activeCode) {
@@ -519,7 +660,7 @@ function PartyPageInner() {
         <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#0e1118] border border-white/10 rounded-2xl px-3.5 py-2.5">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-              <Radio className={`w-4 h-4 ${isSharing || streamConnected ? "text-emerald-400 animate-pulse" : "text-white/50"}`} />
+              <Radio className={`w-4 h-4 ${hasActiveMedia ? "text-emerald-400 animate-pulse" : "text-white/50"}`} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -530,12 +671,29 @@ function PartyPageInner() {
                 </span>
               </div>
               <p className="text-[11px] text-white/45">
-                {isHost ? "You are hosting this screening" : "Live synced screening"}
+                {sharedMedia
+                  ? sharedMedia.mediaType === "movie"
+                    ? "Synced Movie"
+                    : `Synced S${sharedMedia.season} · Ep ${sharedMedia.episode}`
+                  : isHost
+                  ? "You are hosting this screening"
+                  : "Live synced screening"}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {isHost && (
+              <button
+                type="button"
+                onClick={() => setPickerOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-bold text-emerald-300 transition cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5" />
+                Pick Title
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleCopyCode}
@@ -581,6 +739,63 @@ function PartyPageInner() {
           </div>
         </div>
 
+        {/* Host Synced Episode & Server Bar (when watching a picked title on phones) */}
+        {sharedMedia && isHost && (
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0e1118] border border-white/10 rounded-xl px-3.5 py-2">
+            <div className="flex items-center gap-2">
+              {sharedMedia.mediaType !== "movie" && (
+                <>
+                  <button
+                    type="button"
+                    disabled={sharedMedia.episode <= 1}
+                    onClick={() =>
+                      void broadcastMedia({
+                        ...sharedMedia,
+                        episode: Math.max(1, sharedMedia.episode - 1),
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/15 text-xs font-semibold text-white disabled:opacity-35 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" /> Prev Ep
+                  </button>
+                  <span className="text-xs font-bold text-emerald-300 px-1">
+                    S{sharedMedia.season} · Ep {sharedMedia.episode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void broadcastMedia({
+                        ...sharedMedia,
+                        episode: sharedMedia.episode + 1,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/15 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Next Ep <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {sharedServers.map((s, idx) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => void broadcastMedia({ ...sharedMedia, serverIndex: idx })}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                    sharedMedia.serverIndex === idx
+                      ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-300"
+                      : "bg-white/[0.04] border-white/10 text-white/60 hover:text-white"
+                  }`}
+                >
+                  {s.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {error && (
           <div className="px-4 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
             {error}
@@ -589,15 +804,29 @@ function PartyPageInner() {
 
         {/* Main Cinema Stage + Live Chat */}
         <div className="flex flex-col lg:flex-row gap-3 flex-1 min-h-[68vh]">
-          {/* Live Theater Video Stage (this whole wrapper goes fullscreen so chat works in fullscreen!) */}
+          {/* Live Theater Video Stage */}
           <div
             ref={stageRef}
             className={`relative flex-1 overflow-hidden bg-[#06070b] flex items-center justify-center ${
-              isFullscreen
+              cssFullscreen
+                ? "fixed inset-0 z-[95] w-screen h-screen rounded-none border-0"
+                : isFullscreen
                 ? "w-screen h-screen rounded-none border-0"
                 : "rounded-2xl border border-white/10 min-h-[52vh] lg:min-h-[72vh] shadow-2xl"
             }`}
           >
+            {/* Mode 1: Phone-to-Phone Synced Stream Freak Player */}
+            {sharedMedia && activeSharedEmbedUrl && (
+              <div className="absolute inset-0 w-full h-full">
+                <OverlayAdBlocker
+                  key={`${sharedMedia.id}-${sharedMedia.season}-${sharedMedia.episode}-${sharedMedia.serverIndex}`}
+                  embedUrl={activeSharedEmbedUrl}
+                  title={sharedMedia.title}
+                />
+              </div>
+            )}
+
+            {/* Mode 2: Direct WebRTC Screen Share */}
             <video
               ref={videoRef}
               autoPlay
@@ -607,11 +836,11 @@ function PartyPageInner() {
             />
 
             {/* Empty / Ready State */}
-            {!isSharing && !streamConnected && (
+            {!hasActiveMedia && (
               <div className="flex flex-col items-center justify-center text-center px-6 max-w-md gap-4">
                 <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
                   {isHost ? (
-                    <MonitorUp className="w-8 h-8 text-emerald-400" />
+                    <Play className="w-8 h-8 text-emerald-400 fill-emerald-400/20" />
                   ) : (
                     <Loader2 className="w-8 h-8 text-emerald-400 animate-spin" />
                   )}
@@ -621,37 +850,49 @@ function PartyPageInner() {
                     <div className="space-y-1.5">
                       <h2 className="text-lg font-bold text-white">Ready to Roll the Film?</h2>
                       <p className="text-xs text-white/55 leading-relaxed">
-                        Open your movie or anime in another tab, then share that tab with audio so everyone watches in crisp 60fps sync.
+                        Pick any movie, drama, or anime to load on every phone in this room together{canScreenShare ? ", or share your desktop screen & audio." : "."}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleStartSharing()}
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-lg shadow-emerald-600/20 transition cursor-pointer"
-                    >
-                      <MonitorUp className="w-4 h-4" />
-                      Share Screen &amp; Audio
-                    </button>
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setPickerOpen(true)}
+                        className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-lg shadow-emerald-600/20 transition cursor-pointer"
+                      >
+                        <Search className="w-4 h-4" />
+                        Pick Movie, Drama or Anime
+                      </button>
+                      {canScreenShare && (
+                        <button
+                          type="button"
+                          onClick={() => void handleStartSharing()}
+                          className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-bold transition cursor-pointer"
+                        >
+                          <MonitorUp className="w-4 h-4 text-emerald-400" />
+                          Share PC Screen
+                        </button>
+                      )}
+                    </div>
                   </>
                 ) : (
                   <div className="space-y-1.5">
                     <h2 className="text-lg font-bold text-white">Waiting for the Host</h2>
                     <p className="text-xs text-white/55 leading-relaxed">
-                      Grab your popcorn — the live screening will appear here automatically the moment the host starts streaming.
+                      Grab your popcorn — the movie or episode will start automatically on your phone the moment the host picks it.
                     </p>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Overlay Controls when Streaming */}
-            {(isSharing || streamConnected) && (
+            {/* Overlay Controls when Active */}
+            {hasActiveMedia && (
               <div
-                className={`absolute bottom-3 z-20 flex items-center gap-2 transition-all ${
-                  isFullscreen && fsChatOpen ? "right-[21rem]" : "right-3"
+                className={`absolute top-3 z-20 flex items-center gap-2 transition-all ${
+                  inFullscreen && fsChatOpen ? "right-[21rem]" : "right-3"
                 }`}
               >
-                {!isHost && (
+                {!isHost && (isSharing || streamConnected) && (
                   <button
                     type="button"
                     onClick={() => {
@@ -664,22 +905,22 @@ function PartyPageInner() {
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-black/75 hover:bg-black/90 border border-white/15 text-xs font-semibold text-white backdrop-blur-md cursor-pointer"
                   >
                     {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
-                    {muted ? "Unmute Audio" : "Sound On"}
+                    {muted ? "Unmute" : "Sound On"}
                   </button>
                 )}
 
-                {isHost && (
+                {isHost && isSharing && (
                   <button
                     type="button"
                     onClick={handleStopSharing}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-xs font-bold text-white backdrop-blur-md cursor-pointer"
                   >
                     <StopCircle className="w-4 h-4" />
-                    Stop Sharing
+                    Stop
                   </button>
                 )}
 
-                {isFullscreen && (
+                {inFullscreen && (
                   <button
                     type="button"
                     onClick={() => setFsChatOpen((v) => !v)}
@@ -696,17 +937,18 @@ function PartyPageInner() {
 
                 <button
                   type="button"
-                  onClick={handleToggleFullscreen}
-                  aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-                  className="p-2 rounded-xl bg-black/75 hover:bg-black/90 border border-white/15 text-white backdrop-blur-md cursor-pointer"
+                  onClick={() => void handleToggleFullscreen()}
+                  aria-label={inFullscreen ? "Exit fullscreen" : "Fullscreen with chat"}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-black/75 hover:bg-black/90 border border-white/15 text-xs font-semibold text-white backdrop-blur-md cursor-pointer"
                 >
-                  {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                  {inFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                  <span className="hidden sm:inline">{inFullscreen ? "Exit" : "Theater"}</span>
                 </button>
               </div>
             )}
 
             {/* Incoming Message Toast when Fullscreen Chat is Collapsed */}
-            {isFullscreen && !fsChatOpen && fsLatestToast && (
+            {inFullscreen && !fsChatOpen && fsLatestToast && (
               <div className="pointer-events-none absolute bottom-4 left-4 z-20 max-w-sm rounded-xl bg-black/75 backdrop-blur-md border border-white/15 px-3.5 py-2 shadow-xl">
                 <span className="text-[11px] font-bold text-emerald-400 mr-2">{fsLatestToast.sender}:</span>
                 <span className="text-xs text-white/90">{fsLatestToast.text}</span>
@@ -714,7 +956,7 @@ function PartyPageInner() {
             )}
 
             {/* Fullscreen Translucent Chat Overlay Drawer */}
-            {isFullscreen && fsChatOpen && (
+            {inFullscreen && fsChatOpen && (
               <aside className="absolute top-0 right-0 bottom-0 z-20 w-80 max-w-[85vw] bg-black/75 backdrop-blur-xl border-l border-white/10 flex flex-col">
                 <div className="flex items-center justify-between px-3.5 py-3 border-b border-white/10">
                   <div className="flex items-center gap-2">
@@ -785,7 +1027,7 @@ function PartyPageInner() {
             )}
 
             {/* Floating Live Emoji Reactions */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-14 h-44 overflow-hidden">
+            <div className="pointer-events-none absolute inset-x-0 bottom-14 h-44 overflow-hidden z-20">
               {floating.map((item) => (
                 <span
                   key={item.id}
@@ -799,7 +1041,7 @@ function PartyPageInner() {
           </div>
 
           {/* Live Chat Panel (Windowed Mode) */}
-          {chatOpen && (
+          {chatOpen && !cssFullscreen && (
             <aside className="w-full lg:w-80 xl:w-96 rounded-2xl bg-[#0e1118] border border-white/10 flex flex-col overflow-hidden max-h-[52vh] lg:max-h-[72vh]">
               <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.07]">
                 <div className="flex items-center gap-2">
@@ -869,6 +1111,84 @@ function PartyPageInner() {
             </aside>
           )}
         </div>
+
+        {/* Inline Title Picker Modal (Works on Phones & Desktop!) */}
+        {pickerOpen && (
+          <div
+            className="fixed inset-0 z-[98] bg-black/80 backdrop-blur-md flex items-start justify-center pt-16 sm:pt-24 px-4"
+            onClick={() => setPickerOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xl rounded-2xl bg-[#0e1118] border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-[80vh]"
+            >
+              <div className="flex items-center gap-2.5 px-4 py-3 border-b border-white/10">
+                <Search className="w-4 h-4 text-emerald-400 shrink-0" />
+                <input
+                  autoFocus
+                  value={pickerQuery}
+                  onChange={(e) => setPickerQuery(e.target.value)}
+                  placeholder="Search any Movie, Pakistani Drama, TV Show, or Anime..."
+                  className="flex-1 bg-transparent text-sm text-white placeholder:text-white/35 outline-none"
+                />
+                {pickerLoading && <Loader2 className="w-4 h-4 text-emerald-400 animate-spin shrink-0" />}
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(false)}
+                  className="p-1 rounded-lg text-white/45 hover:text-white hover:bg-white/10 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+                {pickerQuery.trim() === "" ? (
+                  <div className="py-8 text-center space-y-3">
+                    <p className="text-xs text-white/50">Search any title to play on every phone in this room:</p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {["Tere Bin", "Inception", "Attack on Titan", "Kabhi Main Kabhi Tum", "Breaking Bad"].map((term) => (
+                        <button
+                          key={term}
+                          type="button"
+                          onClick={() => setPickerQuery(term)}
+                          className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-emerald-500/20 border border-white/10 text-xs text-white/80 cursor-pointer"
+                        >
+                          {term}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : pickerResults.length === 0 && !pickerLoading ? (
+                  <p className="py-8 text-center text-xs text-white/45">No matches found.</p>
+                ) : (
+                  pickerResults.map((item) => (
+                    <button
+                      key={`pick-${item.mediaType}-${item.id}`}
+                      type="button"
+                      onClick={() => handleSelectTitle(item)}
+                      className="w-full text-left flex items-center gap-3 p-2 rounded-xl hover:bg-white/10 transition cursor-pointer"
+                    >
+                      <div className="relative w-10 h-14 rounded-lg overflow-hidden bg-white/5 shrink-0">
+                        {item.posterPath && (
+                          <Image src={item.posterPath} alt={item.title} fill sizes="40px" className="object-cover" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-white truncate">{item.title}</p>
+                        <p className="text-[11px] text-white/50 uppercase">
+                          {item.mediaType} {item.releaseDate ? `· ${item.releaseDate.slice(0, 4)}` : ""}
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold shrink-0">
+                        Play
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -885,7 +1205,7 @@ function PartyPageInner() {
           Movie Night, Together.
         </h1>
         <p className="text-sm text-white/60 leading-relaxed">
-          Host a private screening with zero-drift 60fps playback, synced audio, live chat, and real-time reactions — one invite link brings everyone to the same couch.
+          Host a private room from your phone or PC, pick any movie, drama, or anime together, and chat live in fullscreen with real-time reactions.
         </p>
       </div>
 
@@ -904,7 +1224,7 @@ function PartyPageInner() {
             </div>
             <div>
               <h2 className="text-base font-bold text-white">Host a Screening</h2>
-              <p className="text-xs text-white/45">Direct HD stream from your screen to friends</p>
+              <p className="text-xs text-white/45">Works on Phone &amp; PC — no laptop needed</p>
             </div>
           </div>
 
@@ -913,14 +1233,14 @@ function PartyPageInner() {
             <input
               value={roomTitle}
               onChange={(e) => setRoomTitle(e.target.value)}
-              placeholder="Late Night Anime Marathon"
+              placeholder="Late Night Drama & Anime"
               maxLength={80}
               className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-white/25 outline-none focus:border-emerald-500/60 transition"
             />
           </div>
 
           <p className="text-xs text-white/45 leading-relaxed">
-            Share any movie, anime episode, or tab with full audio. Earn <span className="text-emerald-400 font-semibold">+30 XP</span> and unlock the <span className="text-white font-semibold">Cinema Host</span> badge.
+            Pick any title right inside the room on your phone (or screen-share from PC). Earn <span className="text-emerald-400 font-semibold">+30 XP</span> and unlock <span className="text-white font-semibold">Cinema Host</span>.
           </p>
 
           <button
@@ -928,7 +1248,7 @@ function PartyPageInner() {
             onClick={handleCreateRoom}
             className="mt-auto flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold transition cursor-pointer"
           >
-            <MonitorUp className="w-4 h-4" />
+            <Play className="w-4 h-4 fill-current" />
             Launch Private Room
           </button>
         </div>
@@ -960,7 +1280,7 @@ function PartyPageInner() {
           </div>
 
           <p className="text-xs text-white/45 leading-relaxed">
-            Watch live from your phone, laptop, or tablet — instant video, chat, and reactions with no extra setup.
+            Watch live from your phone, tablet, or laptop with fullscreen chat and reactions.
           </p>
 
           <button
