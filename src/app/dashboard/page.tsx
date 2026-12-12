@@ -28,8 +28,8 @@ import {
   ChevronDown,
   ChevronUp,
   Smartphone,
-  Sparkles,
   Gift,
+  Zap,
 } from "lucide-react";
 import { getSession, signOut, AuthUser } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
@@ -111,7 +111,7 @@ const STREAM_SERVERS = [
 const NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: BarChart3 },
   { id: "notifications", label: "Notifications", icon: Bell },
-  { id: "popups", label: "Popups", icon: Sparkles },
+  { id: "popups", label: "Popups", icon: Zap },
   { id: "users", label: "Users", icon: Users },
   { id: "requests", label: "Requests", icon: Inbox },
   { id: "servers", label: "Servers", icon: Server },
@@ -506,7 +506,7 @@ export default function Dashboard() {
               <div className="bg-[#0e1017] border border-white/[0.07] rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <Sparkles className="w-5 h-5 text-emerald-400" />
+                    <Zap className="w-5 h-5 text-emerald-400" />
                     <div>
                       <h2 className="text-base font-bold text-white">What&apos;s New Timed Popup</h2>
                       <p className="text-xs text-white/45">

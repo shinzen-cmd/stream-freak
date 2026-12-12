@@ -10,7 +10,6 @@ import {
   Lock,
   MessageCircle,
   Share2,
-  Sparkles,
   Unlock,
   X,
   Zap,
@@ -281,7 +280,7 @@ export default function GrowthPopupsManager() {
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">
-                      <Sparkles className="w-3 h-3" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                       {whatsNewCfg.badge}
                     </span>
                     {whatsNewCfg.durationSeconds > 0 && (
